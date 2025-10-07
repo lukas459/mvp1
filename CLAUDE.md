@@ -1,0 +1,2 @@
+- use .ai/contexts/langchain.txt when writing any LangChain code
+- use UV to run the code
