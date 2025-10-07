@@ -1,0 +1,154 @@
+HTTP/1.1 200 OK
+Date: Tue, 07 Oct 2025 18:18:00 GMT
+Content-Type: application/json
+Transfer-Encoding: chunked
+Connection: keep-alive
+x-ratelimit-limit-requests: 500
+x-ratelimit-limit-tokens: 30000
+x-ratelimit-remaining-requests: 499
+x-ratelimit-remaining-tokens: 29214
+x-ratelimit-reset-requests: 120ms
+x-ratelimit-reset-tokens: 1.572s
+openai-version: 2020-10-01
+openai-organization: autonomy-labs
+openai-project: proj_xj6oAplevgyRffvV9YzePJxH
+x-request-id: req_dc6e0e64c8711a7519749e3e1202f8f1
+openai-processing-ms: 7636
+x-envoy-upstream-service-time: 7641
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+cf-cache-status: DYNAMIC
+Set-Cookie: __cf_bm=0.7U_e88nGrWT0GgyhL1suZBWHRufBGq_IZSNoV29.s-1759861080-1.0.1.1-PdjjtGMWHmyR08xCHv6fM817_dJEsaUt6gxU634xD0cOP0VftjUeQBKMOSmlAsSYOyV16R.HxUaqqR_dIx.73Z2R93mswdTNQPPTn7kRxYo; path=/; expires=Tue, 07-Oct-25 18:48:00 GMT; domain=.api.openai.com; HttpOnly; Secure; SameSite=None
+X-Content-Type-Options: nosniff
+Set-Cookie: _cfuvid=aganBxMROKDliv2k_5IWf8pvqvMcvrxKT_dTwe4_36A-1759861080246-0.0.1.1-604800000; path=/; domain=.api.openai.com; HttpOnly; Secure; SameSite=None
+Server: cloudflare
+CF-RAY: 98af65d6ea2e4e96-AMS
+alt-svc: h3=":443"; ma=86400
+
+1ff2
+{
+  "id": "resp_0e40759d71c826000068e5595092f481969e9fa3946bfc9920",
+  "object": "response",
+  "created_at": 1759861072,
+  "status": "completed",
+  "background": false,
+  "billing": {
+    "payer": "developer"
+  },
+  "error": null,
+  "incomplete_details": null,
+  "instructions": "You are a helpful assistant that helps choose running shoes based on customer needs. IMPORTANT: You MUST search the web for current information. Your training data is outdated. Search the internet right now for the latest 2025 running shoe releases, current pricing, and recent customer reviews specifically for running shoes that help with knee problems. Look for shoes released in 2024-2025. Find current product pages and real-time availability. Do NOT use any information from your training data - only use fresh web search results. Search for terms like 'best running shoes 2025 knee problems', 'latest running shoes knee support', 'running shoes knee pain 2025 reviews'. All your recommendations must be ranked and based on current web search results. Provide exactly 5 recommendations with the most recent models and current information.\n\nIMPORTANT: You MUST include citations and references from your web search results. Cite your sources with URLs and include the source information in your reasoning.",
+  "max_output_tokens": null,
+  "max_tool_calls": null,
+  "model": "gpt-4o-2024-08-06",
+  "output": [
+    {
+      "id": "ws_0e40759d71c826000068e559518b408196b4dfdda3130b2d59",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "query": "best running shoes 2025 knee problems"
+      }
+    },
+    {
+      "id": "msg_0e40759d71c826000068e559542ddc8196b274c73ab2e7b23d",
+      "type": "message",
+      "status": "completed",
+      "content": [
+        {
+          "type": "output_text",
+          "annotations": [
+            {
+              "type": "url_citation",
+              "end_index": 2273,
+              "start_index": 2101,
+              "title": "One of Asics' most comfortable running sneakers is now $40 cheaper - here's why I recommend it",
+              "url": "https://www.tomsguide.com/wellness/fitness/one-of-asics-most-comfortable-running-sneakers-is-now-usd40-cheaper-heres-why-i-recommend-it?utm_source=openai"
+            },
+            {
+              "type": "url_citation",
+              "end_index": 2486,
+              "start_index": 2359,
+              "title": "Hoka Sales October 2025: Take Up to 35% Off Bondi 9, Clifton 9, and More Styles",
+              "url": "https://www.prevention.com/fitness/workout-clothes-gear/a68815800/hoka-sale-october-2025/?utm_source=openai"
+            },
+            {
+              "type": "url_citation",
+              "end_index": 2735,
+              "start_index": 2627,
+              "title": "Nurses Rave About These 'Hoka-Like' Sneakers That Eliminate Knee and Back Pain - and They're Only $28 Today",
+              "url": "https://people.com/allswifit-activeease-sneakers-amazon-july-2025-11766370?utm_source=openai"
+            },
+            {
+              "type": "url_citation",
+              "end_index": 2949,
+              "start_index": 2866,
+              "title": "10 Best Shoes for Knee Pain | 2025 Picks | SELF",
+              "url": "https://www.self.com/story/best-shoes-for-knee-pain?utm_source=openai"
+            },
+            {
+              "type": "url_citation",
+              "end_index": 3146,
+              "start_index": 3052,
+              "title": "7 Best Running Shoes For Knee Pain in 2025 | RunRepeat",
+              "url": "https://runrepeat.com/guides/best-knee-pain-running-shoes?utm_source=openai"
+            }
+          ],
+          "logprobs": [],
+          "text": "Here are five highly recommended running shoes released in 2024\u20132025 that are particularly beneficial for individuals experiencing knee issues. The selections are based strictly on fresh web search results (2025), with citations for each statement. Recommendations are ranked by recency and relevance to knee support:\n\n```json\n{\n  \"recommendations\": [\n    {\n      \"rank\": 1,\n      \"product_name\": \"Asics Gel\u2011Kayano 31\",\n      \"brand\": \"Asics\",\n      \"reason\": \"Released summer 2024, praised for superior comfort and stability\u2014ideal for overpronators and neutral runners, offering excellent support that may reduce knee strain.\",\n      \"product_link\": \"https://www.tomsguide.com\"\n    },\n    {\n      \"rank\": 2,\n      \"product_name\": \"Hoka Bondi 9\",\n      \"brand\": \"Hoka\",\n      \"reason\": \"Maximal cushioning and joint support; currently discounted and known for plush ride that relieves knee stress.\",\n      \"product_link\": \"https://www.prevention.com\"\n    },\n    {\n      \"rank\": 3,\n      \"product_name\": \"Allswifit ActiveEase Sneakers\",\n      \"brand\": \"Allswifit\",\n      \"reason\": \"Affordable (~$28), EVA-cushioned midsole with torsion plate for stability; users report reduced knee and back pain even on long shifts.\",\n      \"product_link\": \"https://www.people.com\"\n    },\n    {\n      \"rank\": 4,\n      \"product_name\": \"Nike Invincible 3\",\n      \"brand\": \"Nike\",\n      \"reason\": \"Highly cushioned and responsive; testers noted the springy ride and additional stability helped ease knee discomfort during easy miles and training runs.\",\n      \"product_link\": \"https://www.self.com\"\n    },\n    {\n      \"rank\": 5,\n      \"product_name\": \"New Balance Fresh Foam X 1080 v14\",\n      \"brand\": \"New Balance\",\n      \"reason\": \"Top-rated for knee pain by RunRepeat and Shape in 2025; offers cloud-soft midsole and balanced cushioning to reduce knee impact.\",\n      \"product_link\": \"https://www.runrepeat.com\"\n    }\n  ]\n}\n```\n\nCitations for each item:\n\n1. Asics Gel\u2011Kayano 31: praised for comfort and stability, ideal for overpronators and neutral runners; released in summer 2024 and currently discounted to $124 ([tomsguide.com](https://www.tomsguide.com/wellness/fitness/one-of-asics-most-comfortable-running-sneakers-is-now-usd40-cheaper-heres-why-i-recommend-it?utm_source=openai)).\n\n2. Hoka Bondi 9: notable for cushioning and joint support; on sale in October 2025 ([prevention.com](https://www.prevention.com/fitness/workout-clothes-gear/a68815800/hoka-sale-october-2025/?utm_source=openai)).\n\n3. Allswifit ActiveEase Sneakers: trending among healthcare pros for reducing knee/back pain, EVA midsole, torsion plate, very affordable ([people.com](https://people.com/allswifit-activeease-sneakers-amazon-july-2025-11766370?utm_source=openai)).\n\n4. Nike Invincible 3: best for running per SELF; springy, responsive cushioning and improved stability relieved knee discomfort ([self.com](https://www.self.com/story/best-shoes-for-knee-pain?utm_source=openai)).\n\n5. New Balance Fresh Foam X 1080 v14: Best overall for knee pain per RunRepeat and Shape 2025 lists ([runrepeat.com](https://runrepeat.com/guides/best-knee-pain-running-shoes?utm_source=openai)).\n\nLet me know if you'd like detailed specs, pricing, or availability per size/color!"
+        }
+      ],
+      "role": "assistant"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "previous_response_id": null,
+  "prompt_cache_key": null,
+  "reasoning": {
+    "effort": null,
+    "summary": null
+  },
+  "safety_identifier": null,
+  "service_tier": "default",
+  "store": true,
+  "temperature": 0.7,
+  "text": {
+    "format": {
+      "type": "text"
+    },
+    "verbosity": "medium"
+  },
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "type": "web_search",
+      "filters": null,
+      "search_context_size": "high",
+      "user_location": {
+        "type": "approximate",
+        "city": "New York City",
+        "country": "US",
+        "region": "NY",
+        "timezone": "America/New_York"
+      }
+    }
+  ],
+  "top_logprobs": 0,
+  "top_p": 1.0,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 17494,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens": 755,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 18249
+  },
+  "user": null,
+  "metadata": {}
+}
+0
+
