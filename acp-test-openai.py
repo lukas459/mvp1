@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """
-ACP Test - Running Shoes Recommendation with OpenAI SDK Direct (Robust JSON Parsing)
-Using pydantic-ai internals and pydantic-core for robust JSON handling
+ACP Test - Running Shoes Recommendation with OpenAI SDK
+- Take user query: "running shoes for knee problems"
+- Use OpenAI API with web search to find the best recommendations
+- Save the recommendations, sources and citations
+- Extract web search sources from response.output web_search_call items
+- Extract URL citations from response.output message content annotations
 """
 
 import os
@@ -23,47 +27,38 @@ class ShoeRecommendation(BaseModel):
 class ShoeRecommendations(BaseModel):
     recommendations: List[ShoeRecommendation]
 
-class SearchAnnotation(BaseModel):
-    url: str
-    start_index: int
+class URLCitation(BaseModel):
     end_index: int
+    start_index: int
+    title: str
+    url: str
 
-def extract_annotations_from_response(response) -> List[SearchAnnotation]:
-    """
-    Extract web search annotations and sources from OpenAI response
-    """
+def extract_sources(response) -> List[str]:
+    sources = []
+    
+    for output_item in response.output:
+        if output_item.type == "web_search_call" and output_item.action.type == "search":
+            if output_item.action.sources:
+                sources.extend(source.url for source in output_item.action.sources)
+                        
+    return sources
+
+def extract_annotations(response) -> List[URLCitation]:
     annotations = []
-    found_annotations = []
     
-    if hasattr(response, 'output') and response.output:
-        for output_item in response.output:
-            # Extract from web_search_call.action.sources
-            if hasattr(output_item, 'action') and hasattr(output_item.action, 'sources'):
-                for i, source in enumerate(output_item.action.sources, 1):
-                    try:
-                        search_annotation = SearchAnnotation(
-                            url=getattr(source, 'url', 'No URL'),
-                            start_index=0,  # Web search sources don't have position data
-                            end_index=0
-                        )
-                        annotations.append(search_annotation)
-                    except Exception as e:
-                        print(f"Error processing web search source {i}: {e}")
-        
+    for output_item in response.output:
+        if output_item.type == "message":
+            for content in output_item.content:
+                if content.type == "output_text":
+                    for annotation in content.annotations:
+                        if annotation.type == "url_citation":
+                            annotations.append(URLCitation(
+                                end_index=annotation.end_index,
+                                start_index=annotation.start_index,
+                                title=annotation.title,
+                                url=annotation.url
+                            ))
     
-    # Process content annotations
-    for i, annotation in enumerate(found_annotations, len(annotations) + 1):
-        try:
-            search_annotation = SearchAnnotation(
-                title=getattr(annotation, 'title', f'Citation {i}'),
-                url=getattr(annotation, 'url', 'No URL'),
-                start_index=getattr(annotation, 'start_index', 0),
-                end_index=getattr(annotation, 'end_index', 0)
-            )
-            annotations.append(search_annotation)
-        except Exception as e:
-            print(f"Error processing content annotation {i}: {e}")
-            
     return annotations
 
 def main():
@@ -115,21 +110,29 @@ def main():
     print("=" * 70)
     shoe_recommendations = response.output_parsed
     
-    # Print structured results
-    for rec in shoe_recommendations.recommendations:
+    for rec in shoe_recommendations.recommendations: # type: ignore
         print(f"\n{rec.rank}. {rec.product_name}")
         print(f"   Brand: {rec.brand}")
         print(f"   Reason: {rec.reason}")
         print(f"   Link: {rec.product_link}")
     
     print("\n" + "=" * 70)
-    print("📚 Web Search Sources and Citations")
+    print("📚 Web Search Sources")
     print("=" * 70)
     
-    annotations = extract_annotations_from_response(response)
+    sources = extract_sources(response)
+    for i, url in enumerate(sources, 1):
+        print(f"\n[{i}] {url}")
 
+    print("\n" + "=" * 70)
+    print("📖 Web Search Annotations")
+    print("=" * 70)
+    
+    annotations = extract_annotations(response)
     for i, annotation in enumerate(annotations, 1):
-        print(f"\n[{i}] {annotation.url}")
+        print(f"\n[{i}] {annotation.title}")
+        print(f"    URL: {annotation.url}")
+        print(f"    Position: {annotation.start_index}-{annotation.end_index}")
 
 if __name__ == "__main__":
     main()
