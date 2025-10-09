@@ -9,6 +9,7 @@ ACP Test - Running Shoes Recommendation with OpenAI SDK
 """
 
 import os
+import sys
 from typing import List
 from dotenv import load_dotenv
 from pydantic import BaseModel
@@ -60,6 +61,15 @@ def extract_annotations(response) -> List[URLCitation]:
 
 def main():
     load_dotenv()
+    
+    # Get user query from command line argument
+    if len(sys.argv) < 2:
+        print("Usage: uv run acp-test-openai.py '<your query>'")
+        print("Example: uv run acp-test-openai.py 'running shoes for knee problems'")
+        sys.exit(1)
+    
+    user_query = sys.argv[1]
+    print(f"Query: {user_query}")
 
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
     
@@ -94,7 +104,7 @@ def main():
             },
             {
                 "role": "user",
-                "content": "running shoes for knee problems - I need current information to help me find the right running shoes."
+                "content": user_query
             }
         ],
         text_format=ShoeRecommendations,
