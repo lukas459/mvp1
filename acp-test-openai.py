@@ -35,7 +35,7 @@ class URLCitation(BaseModel):
     start_index: int
     title: str
     url: str
-    recommendation_rank: int = 0  # 0 means not associated with any recommendation
+    recommendation_ranks: List[int] = []  # List of ranks this annotation is associated with
 
 class UserQuery(BaseModel):
     id: str
@@ -56,14 +56,16 @@ def remove_query_params(url: str) -> str:
     parsed_url = urlparse(url)
     return f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"
 
-def get_recommendation_rank_by_url_match(annotation_url: str, recommendations: List[ShoeRecommendation]) -> int:
+def get_recommendation_ranks_by_url_match(annotation_url: str, recommendations: List[ShoeRecommendation]) -> List[int]:
     """
-    Determine which recommendation rank an annotation belongs to by matching URLs.
+    Determine which recommendation ranks an annotation belongs to by matching URLs.
     Extracts URLs from the reason field (markdown format) and compares with annotation URL.
+    Returns a list of all matching ranks.
     """
     import re
     
     clean_annotation_url = remove_query_params(annotation_url)
+    matching_ranks = []
     
     for rec in recommendations:
         # Extract URLs from markdown format in reason field: [text](url)
@@ -72,9 +74,10 @@ def get_recommendation_rank_by_url_match(annotation_url: str, recommendations: L
         for url in markdown_urls:
             clean_rec_url = remove_query_params(url)
             if clean_annotation_url == clean_rec_url:
-                return rec.rank
+                matching_ranks.append(rec.rank)
+                break  # No need to check other URLs in this recommendation
     
-    return 0  # No URL match found
+    return matching_ranks
 
 def extract_sources(response) -> List[str]:
     sources = []
@@ -95,7 +98,7 @@ def extract_annotations(response, recommendations: List[ShoeRecommendation]) -> 
                 if content.type == "output_text":
                     for annotation in content.annotations:
                         if annotation.type == "url_citation":
-                            recommendation_rank = get_recommendation_rank_by_url_match(
+                            recommendation_ranks = get_recommendation_ranks_by_url_match(
                                 annotation.url, recommendations
                             )
                             annotations.append(URLCitation(
@@ -103,7 +106,7 @@ def extract_annotations(response, recommendations: List[ShoeRecommendation]) -> 
                                 start_index=annotation.start_index,
                                 title=annotation.title,
                                 url=remove_query_params(annotation.url),
-                                recommendation_rank=recommendation_rank
+                                recommendation_ranks=recommendation_ranks
                             ))
     
     return annotations
@@ -208,7 +211,7 @@ def save_annotations_to_csv(user_query: UserQuery, annotations: List[URLCitation
                 'url': annotation.url,
                 'start_index': annotation.start_index,
                 'end_index': annotation.end_index,
-                'recommendation_rank': annotation.recommendation_rank
+                'recommendation_rank': ','.join(map(str, annotation.recommendation_ranks)) if annotation.recommendation_ranks else ''
             }
             
             writer.writerow(row_data)
@@ -350,7 +353,8 @@ def main():
         print(f"\n[{i}] {annotation.title}")
         print(f"    URL: {annotation.url}")
         print(f"    Position: {annotation.start_index}-{annotation.end_index}")
-        print(f"    Recommendation Rank: {annotation.recommendation_rank if annotation.recommendation_rank > 0 else 'Not associated'}")
+        ranks_display = ','.join(map(str, annotation.recommendation_ranks)) if annotation.recommendation_ranks else 'Not associated'
+        print(f"    Recommendation Ranks: {ranks_display}")
 
 if __name__ == "__main__":
     main()
