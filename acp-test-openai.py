@@ -24,9 +24,7 @@ class ShoeRecommendations(BaseModel):
     recommendations: List[ShoeRecommendation]
 
 class SearchAnnotation(BaseModel):
-    title: str
     url: str
-    text: str
     start_index: int
     end_index: int
 
@@ -44,22 +42,14 @@ def extract_annotations_from_response(response) -> List[SearchAnnotation]:
                 for i, source in enumerate(output_item.action.sources, 1):
                     try:
                         search_annotation = SearchAnnotation(
-                            title=getattr(source, 'title', f'Web Search Source {i}'),
                             url=getattr(source, 'url', 'No URL'),
-                            text=getattr(source, 'snippet', getattr(source, 'text', 'No text available')),
                             start_index=0,  # Web search sources don't have position data
                             end_index=0
                         )
                         annotations.append(search_annotation)
                     except Exception as e:
                         print(f"Error processing web search source {i}: {e}")
-            
-            # Extract from content annotations (citations)
-            if hasattr(output_item, 'content') and output_item.content:
-                for content_item in output_item.content:
-                    if hasattr(content_item, 'annotations') and content_item.annotations:
-                        print(f"📋 Found content annotations: {len(content_item.annotations)}")
-                        found_annotations.extend(content_item.annotations)
+        
     
     # Process content annotations
     for i, annotation in enumerate(found_annotations, len(annotations) + 1):
@@ -67,7 +57,6 @@ def extract_annotations_from_response(response) -> List[SearchAnnotation]:
             search_annotation = SearchAnnotation(
                 title=getattr(annotation, 'title', f'Citation {i}'),
                 url=getattr(annotation, 'url', 'No URL'),
-                text=getattr(annotation, 'text', 'No text available'),
                 start_index=getattr(annotation, 'start_index', 0),
                 end_index=getattr(annotation, 'end_index', 0)
             )
@@ -115,7 +104,7 @@ def main():
         ],
         text_format=ShoeRecommendations,
         include=["web_search_call.action.sources"],
-        store=True,
+        store=False, # do not store the state of the conversations in openai
         temperature=0.7,
         tool_choice="auto"
     )
@@ -132,20 +121,15 @@ def main():
         print(f"   Brand: {rec.brand}")
         print(f"   Reason: {rec.reason}")
         print(f"   Link: {rec.product_link}")
-        
     
-    # Extract and display annotations using robust processor
     print("\n" + "=" * 70)
-    print("📚 Web Search Sources and Citations:")
+    print("📚 Web Search Sources and Citations")
     print("=" * 70)
     
     annotations = extract_annotations_from_response(response)
 
     for i, annotation in enumerate(annotations, 1):
-        print(f"\n[{i}] {annotation.title}")
-        print(f"    URL: {annotation.url}")
-        print(f"    Text: {annotation.text[:200]}{'...' if len(annotation.text) > 200 else ''}")
-
+        print(f"\n[{i}] {annotation.url}")
 
 if __name__ == "__main__":
     main()
