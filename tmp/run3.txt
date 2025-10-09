@@ -1,0 +1,61 @@
+🏃‍♂️ Running Shoes Recommendations for Knee Problems (Robust Parsing):
+======================================================================
+Response ID: resp_0ac7be33e8b9dd630068e56bc6bdd8819fb1ca68dd5350dd18
+Status: completed
+✅ Extracted content length: 3493
+✅ Successfully parsed structured recommendations
+
+1. Fresh Foam X 1080 v14
+   Brand: New Balance
+   Reason: Identified as the best overall running shoe for knee pain in 2025 due to its cloud‑soft Fresh Foam X midsole, low drop (measured ~4.2 mm), and excellent impact protection to reduce knee stress ([runrepeat.com](https://runrepeat.com/guides/best-knee-pain-running-shoes?utm_source=openai)).
+   Link: https://runrepeat.com/guides/best-knee-pain-running-shoes
+
+2. Gaviota 5
+   Brand: Hoka
+   Reason: Latest 2025 stability model with H‑Frame™ technology delivering inherent stability without sacrificing cushioning, APMA‑accepted, designed to support overpronation and reduce knee load ([hoka.com](https://www.hoka.com/en/us/mens-everyday-running-shoes/gaviota-5/1127929.html/?utm_source=openai)).
+   Link: https://www.hoka.com/en/us/mens-everyday-running-shoes/gaviota-5/1127929.html
+
+3. Provision 7
+   Brand: Altra
+   Reason: Ranked best overall for women for knee pain in 2025 by Verywell Fit: zero‑drop design, balanced cushioning, medial support, and APMA Seal of Acceptance—reduces knee pain and energizes legs ([verywellfit.com](https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266?utm_source=openai)).
+   Link: https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266
+
+4. Ghost 15
+   Brand: Brooks
+   Reason: Chosen as best for road running for knee pain: moderately cushioned, shock‑absorbing midsole that minimizes knee pain on pavement, lightweight and breathable ([verywellfit.com](https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266?utm_source=openai)).
+   Link: https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266
+
+5. FuelCell SuperComp Elite v3
+   Brand: New Balance
+   Reason: Highlighted for best shock absorption for knee pain: small drop, high arch support, and plush cushioning ideal for neutral runners seeking impact protection ([verywellfit.com](https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266?utm_source=openai)).
+   Link: https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266
+
+======================================================================
+📚 Web Search Sources and Citations (Robust Processing):
+======================================================================
+✅ Found 5 annotations
+
+[1] 7 Best Running Shoes For Knee Pain in 2025 | RunRepeat
+    URL: https://runrepeat.com/guides/best-knee-pain-running-shoes?utm_source=openai
+    Text: No text available
+    Position: 1336-1430
+
+[2] HOKA ONE ONE® Gaviota 5 for Men | HOKA ONE ONE®
+    URL: https://www.hoka.com/en/us/mens-everyday-running-shoes/gaviota-5/1127929.html/?utm_source=openai
+    Text: No text available
+    Position: 1806-1916
+
+[3] The 11 Best Running Shoes for Knee Pain in 2025, Tested
+    URL: https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266?utm_source=openai
+    Text: No text available
+    Position: 2319-2426
+
+[4] The 11 Best Running Shoes for Knee Pain in 2025, Tested
+    URL: https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266?utm_source=openai
+    Text: No text available
+    Position: 2787-2894
+
+[5] The 11 Best Running Shoes for Knee Pain in 2025, Tested
+    URL: https://www.verywellfit.com/best-running-shoes-for-bad-knees-4174266?utm_source=openai
+    Text: No text available
+    Position: 3278-3385

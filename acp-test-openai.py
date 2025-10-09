@@ -22,6 +22,13 @@ class ShoeRecommendation(BaseModel):
 class ShoeRecommendations(BaseModel):
     recommendations: List[ShoeRecommendation]
 
+class SearchAnnotation(BaseModel):
+    title: str
+    url: str
+    text: str
+    start_index: int
+    end_index: int
+
 def main():
     # Initialize OpenAI client
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
@@ -72,7 +79,7 @@ def main():
         ],
         # Clean parameters that work
         store=True,
-        temperature=0.3,
+        temperature=0.7,
         tool_choice="auto"
     )
     
@@ -83,131 +90,149 @@ def main():
     print(f"Response ID: {response.id}")
     print(f"Status: {response.status}")
     
-    # Check for web search usage in the response
-    if hasattr(response, 'reasoning') and response.reasoning:
-        print(f"Reasoning: {response.reasoning}")
-    
-    # Extract the structured output
-    output_data = None
-    web_search_queries = []
-    citations = []
-    
-    for output in response.output:
-        if output.type == "web_search_call":
-            web_search_queries.append(output.action.query)
-        elif output.type == "message" and output.content:
-            for content in output.content:
-                if content.type == "output_text":
-                    try:
-                        # Parse the JSON from the text
-                        json_text = content.text
-                        json_data = json.loads(json_text)
-                        recommendations = ShoeRecommendations(**json_data)
-                        output_data = recommendations
-                        
-                        # Extract citations
-                        if hasattr(content, 'annotations'):
-                            citations = content.annotations
-                            
-                    except Exception as e:
-                        print(f"Error parsing JSON output: {e}")
-                        print(f"Raw text: {content.text[:500]}...")
-    
-    if output_data:
-        # Print structured results
-        for rec in output_data.recommendations:
-            print(f"\n{rec.rank}. {rec.product_name}")
-            print(f"   Brand: {rec.brand}")
-            print(f"   Reason: {rec.reason}")
-            print(f"   Link: {rec.product_link}")
-    else:
-        print("Could not parse structured output")
-        print("Raw response:")
-        for output in response.output:
-            print(f"  Type: {output.type}")
-            if hasattr(output, 'action'):
-                print(f"  Action: {output.action}")
-    
-    # Print web search information
-    if web_search_queries:
-        print(f"\n🔍 Web Search Queries Used:")
-        for i, query in enumerate(web_search_queries, 1):
-            print(f"  {i}. {query}")
-    
-    # Print citations (multiple extraction methods)
-    if citations:
-        print(f"\n📚 Sources and Citations:")
-        for i, citation in enumerate(citations, 1):
-            if hasattr(citation, 'title'):
-                print(f"  {i}. {citation.title}")
-            if hasattr(citation, 'url'):
-                print(f"     URL: {citation.url}")
-            if hasattr(citation, 'start_index') and hasattr(citation, 'end_index'):
-                print(f"     Referenced text position: {citation.start_index}-{citation.end_index}")
-            print()
-    else:
-        print(f"\n⚠️  No citations found in annotations")
+    # Extract and parse structured recommendations
+    try:
+        # Get the content from the response
+        content = None
+        if hasattr(response, 'choices') and response.choices:
+            content = response.choices[0].message.content
+        elif hasattr(response, 'content'):
+            content = response.content
+        elif hasattr(response, 'output'):
+            # Find the message output in the output list
+            for output_item in response.output:
+                if hasattr(output_item, 'content') and output_item.content:
+                    for content_item in output_item.content:
+                        if hasattr(content_item, 'text'):
+                            content = content_item.text
+                            break
+                    if content:
+                        break
         
-        # Alternative method: Extract citations from web search action
-        print(f"\n🔍 Alternative Citation Extraction:")
-        for output in response.output:
-            if output.type == "web_search_call":
-                print(f"   Web search performed: {output.action.query}")
-                if hasattr(output.action, 'sources') and output.action.sources:
-                    print(f"   Sources: {output.action.sources}")
-                if hasattr(output, 'results'):
-                    print(f"   Results: {output.results}")
-        
-        # Check if there are any URL patterns in the output text
-        import re
-        url_pattern = r'https?://[^\s\)]+(?:\?[^\s\)]*)?'
-        for output in response.output:
-            if output.type == "message" and output.content:
-                for content in output.content:
-                    if content.type == "output_text":
-                        urls = re.findall(url_pattern, content.text)
-                        if urls:
-                            print(f"\n📎 URLs found in response text:")
-                            for i, url in enumerate(urls, 1):
-                                print(f"   {i}. {url}")
-        
-        # Check raw response for citation data
-        response_dict = response.model_dump() if hasattr(response, 'model_dump') else response.__dict__
-        for key, value in response_dict.items():
-            if 'citation' in key.lower() or 'source' in key.lower() or 'reference' in key.lower():
-                print(f"   Found {key}: {value}")
+        # Try to parse JSON from content
+        if content:
+            # First try to find the recommendations array directly in malformed JSON
+            recommendations_start = content.find('"recommendations": [')
+            if recommendations_start != -1:
+                # Extract just the recommendations array
+                array_start = content.find('[', recommendations_start)
+                if array_start != -1:
+                    # Count brackets to find the end of the array
+                    bracket_count = 0
+                    array_end = -1
+                    for i in range(array_start, len(content)):
+                        if content[i] == '[':
+                            bracket_count += 1
+                        elif content[i] == ']':
+                            bracket_count -= 1
+                            if bracket_count == 0:
+                                array_end = i + 1
+                                break
+                    
+                    if array_end != -1:
+                        recommendations_array = content[array_start:array_end]
+                        # Create proper JSON structure
+                        content_clean = f'{{"recommendations": {recommendations_array}}}'
+                    else:
+                        content_clean = content.strip()
+                else:
+                    content_clean = content.strip()
+            else:
+                # Find the JSON containing the recommendations
+                json_start = content.find('{\n  \"recommendations\":')
+                if json_start == -1:
+                    # Try alternative format
+                    json_start = content.find('{\"recommendations\":')
+                
+                if json_start != -1:
+                    # Extract JSON from the found position
+                    json_part = content[json_start:]
+                    # Find the closing brace by counting braces
+                    brace_count = 0
+                    json_end = -1
+                    for i, char in enumerate(json_part):
+                        if char == '{':
+                            brace_count += 1
+                        elif char == '}':
+                            brace_count -= 1
+                            if brace_count == 0:
+                                json_end = i + 1
+                                break
+                    
+                    if json_end != -1:
+                        content_clean = json_part[:json_end].strip()
+                    else:
+                        content_clean = json_part.strip()
+                else:
+                    # Fallback to original logic
+                    content_clean = content.strip()
+                    if content_clean.startswith('```json'):
+                        content_clean = content_clean[7:]
+                    if content_clean.endswith('```'):
+                        content_clean = content_clean[:-3]
+                    content_clean = content_clean.strip()
+            
+            # Parse JSON
+            recommendations_data = json.loads(content_clean)
+            shoe_recommendations = ShoeRecommendations(**recommendations_data)
+            
+            # Print structured results
+            for rec in shoe_recommendations.recommendations:
+                print(f"\n{rec.rank}. {rec.product_name}")
+                print(f"   Brand: {rec.brand}")
+                print(f"   Reason: {rec.reason}")
+                print(f"   Link: {rec.product_link}")
+        else:
+            print("\nNo structured content found in response")
+            
+    except Exception as e:
+        print(f"\nError parsing recommendations: {e}")
+        # Fallback to raw response
+        print(f"Raw response: {response}")
     
+    # Extract and display annotations (web search sources)
     print("\n" + "=" * 60)
-    print("🔍 Web Search Metadata:")
+    print("📚 Web Search Sources and Citations:")
     print("=" * 60)
     
-    # Print detailed response information
-    print(f"Model: {response.model}")
-    print(f"Created at: {response.created_at}")
-    print(f"Usage: {response.usage}")
+    annotations = []
+    # Extract annotations from the output content
+    found_annotations = []
+    if hasattr(response, 'output') and response.output:
+        for output_item in response.output:
+            if hasattr(output_item, 'content') and output_item.content:
+                for content_item in output_item.content:
+                    if hasattr(content_item, 'annotations') and content_item.annotations:
+                        found_annotations.extend(content_item.annotations)
     
-    # Check for any web search related metadata
-    response_dict = response.model_dump() if hasattr(response, 'model_dump') else response.__dict__
-    
-    # Look for web search indicators
-    for key, value in response_dict.items():
-        if any(term in str(key).lower() for term in ['search', 'source', 'citation', 'web', 'tool']):
-            print(f"{key}: {value}")
-    
-    # Print full response for debugging
-    print(f"\nFull response structure: {type(response)}")
-    print(f"Response attributes: {[attr for attr in dir(response) if not attr.startswith('_')]}")
-    
-    # Print raw response data
-    print(f"\nRaw response data:")
-    try:
-        print(json.dumps(response_dict, indent=2, default=str))
-    except Exception as e:
-        print(f"Could not serialize response: {e}")
-        print(f"Response: {response}")
-    
-    print("\n" + "=" * 60)
-    print("✅ Direct OpenAI SDK test completed!")
+    if found_annotations:
+        for i, annotation in enumerate(found_annotations, 1):
+            try:
+                search_annotation = SearchAnnotation(
+                    title=getattr(annotation, 'title', f'Source {i}'),
+                    url=getattr(annotation, 'url', 'No URL'),
+                    text=getattr(annotation, 'text', 'No text available'),
+                    start_index=getattr(annotation, 'start_index', 0),
+                    end_index=getattr(annotation, 'end_index', 0)
+                )
+                annotations.append(search_annotation)
+                
+                print(f"\n[{i}] {search_annotation.title}")
+                print(f"    URL: {search_annotation.url}")
+                print(f"    Text: {search_annotation.text[:200]}{'...' if len(search_annotation.text) > 200 else ''}")
+                print(f"    Position: {search_annotation.start_index}-{search_annotation.end_index}")
+                
+            except Exception as e:
+                print(f"\n[{i}] Error processing annotation: {e}")
+                print(f"    Raw annotation: {annotation}")
+    else:
+        print("\nNo annotations found in response")
+        # Try to find citations in other response attributes
+        for attr in dir(response):
+            if 'citation' in attr.lower() or 'source' in attr.lower() or 'annotation' in attr.lower():
+                value = getattr(response, attr)
+                if value:
+                    print(f"Found {attr}: {value}")
 
 if __name__ == "__main__":
     main()

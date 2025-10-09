@@ -29,7 +29,6 @@ def main():
     agent = Agent(
         model,
         output_type=ShoeRecommendations,
-        tools=[],
         system_prompt=(
             "You are a helpful assistant that helps choose running shoes based on customer needs. "
             "IMPORTANT: You MUST search the web for current information. Your training data is outdated. "

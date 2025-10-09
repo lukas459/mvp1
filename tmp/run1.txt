@@ -1,0 +1,61 @@
+🏃‍♂️ Running Shoes Recommendations for Knee Problems (Robust Parsing):
+======================================================================
+Response ID: resp_00e54f661dc9178f0068e56a4900fc81a390790f013ca105b0
+Status: completed
+✅ Extracted content length: 5202
+✅ Successfully parsed structured recommendations
+
+1. Fresh Foam X 1080 v14
+   Brand: New Balance
+   Reason: Rated best overall for knee pain due to cloud‑soft midsole, low drop (~4.2 mm measured), excellent forefoot cushioning to reduce knee stress. Latest v14 model released recently and highly rated in 2025 guides.
+   Link: https://runrepeat.com/guides/best-knee-pain-running-shoes
+
+2. Gaviota 5
+   Brand: Hoka
+   Reason: Top stability shoe for knee pain—features an internal H‑shaped firm foam stabilizer, extra‑wide platform to eliminate wobble and support overpronation, reducing knee strain.
+   Link: https://runrepeat.com/guides/best-knee-pain-running-shoes
+
+3. Mach 6
+   Brand: Hoka
+   Reason: 2025 lightweight model praised by users for relief from foot and knee‑related pain, offering cushioning, stability and a low‑profile sole ideal for knee comfort; currently on sale.
+   Link: https://www.realsimple.com/hoka-mach-6-running-shoe-sale-september-2025-11804409
+
+4. Bondi 9
+   Brand: Hoka
+   Reason: Max‑cushion neutral shoe, high stack and minimal drop provide stellar joint support and relief on recovery runs; recommended for bad knees in 2025 expert lists.
+   Link: https://www.shape.com/best-running-shoes-for-bad-knees-7378127
+
+5. Adrenaline GTS 23
+   Brand: Brooks
+   Reason: Stability shoe with GuideRails support that limits medial knee collapse, balanced cushioning reduces knee soreness on mixed‑terrain runs—specifically tested to improve knee pain outcomes.
+   Link: https://outdoortrekker.com/footwear/hiking-footwear/best-running-shoes-for-knee-pain/
+
+======================================================================
+📚 Web Search Sources and Citations (Robust Processing):
+======================================================================
+✅ Found 5 annotations
+
+[1] 7 Best Running Shoes For Knee Pain in 2025 | RunRepeat
+    URL: https://runrepeat.com/guides/best-knee-pain-running-shoes?utm_source=openai
+    Text: No text available
+    Position: 3558-3652
+
+[2] 7 Best Running Shoes For Knee Pain in 2025 | RunRepeat
+    URL: https://runrepeat.com/guides/best-knee-pain-running-shoes?utm_source=openai
+    Text: No text available
+    Position: 3860-3954
+
+[3] Avid Runners Are 'Able to Run Again Without Pain' Thanks to the Hoka Mach 6 That's Now Quietly 20% Off
+    URL: https://www.realsimple.com/hoka-mach-6-running-shoe-sale-september-2025-11804409?utm_source=openai
+    Text: No text available
+    Position: 4184-4302
+
+[4] The 10 Best Running Shoes for Bad Knees, According to Medical and Shoe Experts
+    URL: https://www.shape.com/best-running-shoes-for-bad-knees-7378127?utm_source=openai
+    Text: No text available
+    Position: 4500-4595
+
+[5] 7 Best Running Shoes for Knee Pain in 2025
+    URL: https://outdoortrekker.com/footwear/hiking-footwear/best-running-shoes-for-knee-pain/?utm_source=openai
+    Text: No text available
+    Position: 4829-4956
