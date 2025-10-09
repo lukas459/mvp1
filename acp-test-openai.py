@@ -22,10 +22,10 @@ import openai
 
 class ShoeRecommendation(BaseModel):
     rank: int
-    product_name: str
-    brand: str
-    reason: str
+    product_model: str
+    product_brand: str
     product_link: str
+    reason: str
 
 class ShoeRecommendations(BaseModel):
     recommendations: List[ShoeRecommendation]
@@ -229,8 +229,8 @@ def main():
     shoe_recommendations = response.output_parsed
     
     for rec in shoe_recommendations.recommendations: # type: ignore
-        print(f"\n{rec.rank}. {rec.product_name}")
-        print(f"   Brand: {rec.brand}")
+        print(f"\n{rec.rank}. {rec.product_model}")
+        print(f"   Brand: {rec.product_brand}")
         print(f"   Reason: {rec.reason}")
         print(f"   Link: {rec.product_link}")
     
