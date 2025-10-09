@@ -10,6 +10,10 @@ ACP Test - Running Shoes Recommendation with OpenAI SDK
 
 import os
 import sys
+import csv
+import uuid
+import time
+from pathlib import Path
 from typing import List
 from dotenv import load_dotenv
 from pydantic import BaseModel
@@ -30,6 +34,20 @@ class URLCitation(BaseModel):
     start_index: int
     title: str
     url: str
+
+class UserQuery(BaseModel):
+    id: str
+    timestamp: int
+    query: str
+    
+    @classmethod
+    def create(cls, query: str) -> 'UserQuery':
+        """Create a new UserQuery instance with generated ID and current timestamp"""
+        return cls(
+            id=str(uuid.uuid4()),
+            timestamp=int(time.time()),
+            query=query
+        )
 
 def extract_sources(response) -> List[str]:
     sources = []
@@ -59,6 +77,54 @@ def extract_annotations(response) -> List[URLCitation]:
     
     return annotations
 
+def save_query_to_csv(user_query: UserQuery, web_search_tool_config: dict, response):
+    """Save query data and OpenAI response info to CSV file"""
+    
+    # Create output directory if it doesn't exist
+    output_dir = Path("./tmp/output")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    
+    csv_file = output_dir / "queries.csv"
+    
+    # Extract user_location and search_context_size from tool config
+    user_location = web_search_tool_config.get('user_location', {})
+    search_context_size = web_search_tool_config.get('search_context_size', '')
+    
+    # Prepare row data
+    row_data = {
+        'query_id': user_query.id,
+        'timestamp': user_query.timestamp,
+        'user_query': user_query.query,
+        'openai_websearch_tool_user_location_city': user_location.get('city', ''),
+        'openai_websearch_tool_user_location_country': user_location.get('country', ''),
+        'openai_websearch_tool_user_location_region': user_location.get('region', ''),
+        'openai_websearch_tool_user_location_timezone': user_location.get('timezone', ''),
+        'openai_websearch_tool_search_context_size': search_context_size,
+        'openai_created_at': getattr(response, 'created_at', ''),
+        'openai_status': getattr(response, 'status', ''),
+        'openai_error': str(getattr(response, 'error', '')) if getattr(response, 'error', None) else '',
+        'openai_incomplete_details': str(getattr(response, 'incomplete_details', '')) if getattr(response, 'incomplete_details', None) else '',
+        'openai_instructions': str(getattr(response, 'instructions', '')) if getattr(response, 'instructions', None) else '',
+        'openai_model': getattr(response, 'model', ''),
+        'openai_temperature': getattr(response, 'temperature', '')
+    }
+    
+    # Check if file exists to determine if we need headers
+    file_exists = csv_file.exists()
+    
+    # Write to CSV
+    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
+        fieldnames = list(row_data.keys())
+        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+        
+        # Write header if file is new
+        if not file_exists:
+            writer.writeheader()
+        
+        writer.writerow(row_data)
+    
+    print(f"\n💾 Query data saved to: {csv_file}")
+
 def main():
     load_dotenv()
     
@@ -68,8 +134,10 @@ def main():
         print("Example: uv run acp-test-openai.py 'running shoes for knee problems'")
         sys.exit(1)
     
-    user_query = sys.argv[1]
-    print(f"Query: {user_query}")
+    user_query = UserQuery.create(sys.argv[1])
+    
+    print(f"Query ID: {user_query.id}")
+    print(f"Query: {user_query.query}")
 
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
     
@@ -82,21 +150,22 @@ def main():
         "Provide exactly 5 ranked recommendations that best address the user's needs."
     )
     
+    # Web search tool configuration
+    web_search_tool_config = {
+        "type": "web_search",
+        "search_context_size": "high",
+        "user_location": {
+            "type": "approximate",
+            "city": "New York City",
+            "country": "US", 
+            "region": "NY",
+            "timezone": "America/New_York"
+        }
+    }
+    
     response = client.responses.parse(
         model="gpt-4o",
-        tools=[
-            {
-                "type": "web_search",
-                "search_context_size": "high",
-                "user_location": {
-                    "type": "approximate",
-                    "city": "New York City",
-                    "country": "US", 
-                    "region": "NY",
-                    "timezone": "America/New_York"
-                }
-            }
-        ],
+        tools=[web_search_tool_config],
         input=[
             {
                 "role": "system",
@@ -104,7 +173,7 @@ def main():
             },
             {
                 "role": "user",
-                "content": user_query
+                "content": user_query.query
             }
         ],
         text_format=ShoeRecommendations,
@@ -118,6 +187,10 @@ def main():
     print(f"Response ID: {response.id}")
     print(f"Status: {response.status}")
     print("=" * 70)
+    
+    # Save query data to CSV
+    save_query_to_csv(user_query, web_search_tool_config, response)
+    
     shoe_recommendations = response.output_parsed
     
     for rec in shoe_recommendations.recommendations: # type: ignore
