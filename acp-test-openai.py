@@ -13,9 +13,6 @@ from typing import List
 from dotenv import load_dotenv
 from pydantic import BaseModel
 import openai
-import json
-
-load_dotenv()
 
 class ShoeRecommendation(BaseModel):
     rank: int
@@ -62,12 +59,15 @@ def extract_annotations(response) -> List[URLCitation]:
     return annotations
 
 def main():
+    load_dotenv()
+
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
     
     system_prompt = (
         "You are a helpful assistant that helps choose running shoes based on customer needs. "
         "Search the web for current running shoe information to find the best options that match the user's specific requirements. "
         "Focus on finding shoes that will help solve their particular running challenges and provide resolution. "
+        "As you provide the reason, ensure to annotate the quotes and provide the citations. "
         "Look for recent models with good reviews. "
         "Provide exactly 5 ranked recommendations that best address the user's needs."
     )
@@ -101,7 +101,7 @@ def main():
         include=["web_search_call.action.sources"],
         store=False, # do not store the state of the conversations in openai
         temperature=0.7,
-        tool_choice="auto"
+        tool_choice="required"
     )
     
     print("=" * 70)
