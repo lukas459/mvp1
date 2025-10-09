@@ -186,6 +186,33 @@ def save_recommendations_to_csv(user_query: UserQuery, recommendations: List[Sho
             
             writer.writerow(row_data)
 
+def save_annotations_to_csv(user_query: UserQuery, annotations: List[URLCitation], csv_file: Path):
+    """Save URL annotations to CSV file"""
+    
+    # Write to CSV
+    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
+        fieldnames = ['query_id', 'recommendation_rank', 'website', 'path', 'url', 'start_index', 'end_index']
+        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+        
+        # Write each annotation
+        for annotation in annotations:
+            parsed_url = urlparse(annotation.url)
+            
+            # Keep everything before the path (scheme + netloc)
+            website = f"{parsed_url.scheme}://{parsed_url.netloc}"
+            
+            row_data = {
+                'query_id': user_query.id,
+                'website': website,
+                'path': parsed_url.path,
+                'url': annotation.url,
+                'start_index': annotation.start_index,
+                'end_index': annotation.end_index,
+                'recommendation_rank': annotation.recommendation_rank
+            }
+            
+            writer.writerow(row_data)
+
 def main():
     load_dotenv()
     
@@ -207,6 +234,7 @@ def main():
     queries_csv = output_dir / "queries.csv"
     sources_csv = output_dir / "sources.csv"
     recommendations_csv = output_dir / "recommendations.csv"
+    annotations_csv = output_dir / "annotations.csv"
     
     # Create CSV files with headers if they don't exist
     if not queries_csv.exists():
@@ -230,6 +258,12 @@ def main():
     if not recommendations_csv.exists():
         with open(recommendations_csv, 'w', newline='', encoding='utf-8') as csvfile:
             fieldnames = ['query_id', 'rank', 'brand', 'model', 'url', 'reason']
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+            writer.writeheader()
+    
+    if not annotations_csv.exists():
+        with open(annotations_csv, 'w', newline='', encoding='utf-8') as csvfile:
+            fieldnames = ['query_id', 'recommendation_rank', 'website', 'path', 'url', 'start_index', 'end_index']
             writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
             writer.writeheader()
 
@@ -310,6 +344,8 @@ def main():
     print("=" * 70)
     
     annotations = extract_annotations(response, shoe_recommendations.recommendations)
+    save_annotations_to_csv(user_query, annotations, annotations_csv)
+    
     for i, annotation in enumerate(annotations, 1):
         print(f"\n[{i}] {annotation.title}")
         print(f"    URL: {annotation.url}")
