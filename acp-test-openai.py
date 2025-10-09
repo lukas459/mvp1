@@ -50,13 +50,18 @@ class UserQuery(BaseModel):
             query=query
         )
 
+def remove_query_params(url: str) -> str:
+    """Remove query parameters from URL"""
+    parsed_url = urlparse(url)
+    return f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"
+
 def extract_sources(response) -> List[str]:
     sources = []
     
     for output_item in response.output:
         if output_item.type == "web_search_call" and output_item.action.type == "search":
             if output_item.action.sources:
-                sources.extend(source.url for source in output_item.action.sources)
+                sources.extend(remove_query_params(source.url) for source in output_item.action.sources)
                         
     return sources
 
@@ -73,7 +78,7 @@ def extract_annotations(response) -> List[URLCitation]:
                                 end_index=annotation.end_index,
                                 start_index=annotation.start_index,
                                 title=annotation.title,
-                                url=annotation.url
+                                url=remove_query_params(annotation.url)
                             ))
     
     return annotations
@@ -135,6 +140,27 @@ def save_sources_to_csv(user_query: UserQuery, sources: List[str], csv_file: Pat
             
             writer.writerow(row_data)
 
+def save_recommendations_to_csv(user_query: UserQuery, recommendations: List[ShoeRecommendation], csv_file: Path):
+    """Save shoe recommendations to CSV file"""
+    
+    # Write to CSV
+    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
+        fieldnames = ['query_id', 'rank', 'brand', 'model', 'url', 'reason']
+        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+        
+        # Write each recommendation
+        for rec in recommendations:
+            row_data = {
+                'query_id': user_query.id,
+                'rank': rec.rank,
+                'brand': rec.product_brand,
+                'model': rec.product_model,
+                'url': rec.product_link,
+                'reason': rec.reason
+            }
+            
+            writer.writerow(row_data)
+
 def main():
     load_dotenv()
     
@@ -155,6 +181,7 @@ def main():
     
     queries_csv = output_dir / "queries.csv"
     sources_csv = output_dir / "sources.csv"
+    recommendations_csv = output_dir / "recommendations.csv"
     
     # Create CSV files with headers if they don't exist
     if not queries_csv.exists():
@@ -172,6 +199,12 @@ def main():
     if not sources_csv.exists():
         with open(sources_csv, 'w', newline='', encoding='utf-8') as csvfile:
             fieldnames = ['query_id', 'source_position', 'website', 'path', 'url']
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+            writer.writeheader()
+    
+    if not recommendations_csv.exists():
+        with open(recommendations_csv, 'w', newline='', encoding='utf-8') as csvfile:
+            fieldnames = ['query_id', 'rank', 'brand', 'model', 'url', 'reason']
             writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
             writer.writeheader()
 
@@ -227,6 +260,9 @@ def main():
     save_query_to_csv(user_query, web_search_tool_config, response, queries_csv)
     
     shoe_recommendations = response.output_parsed
+    
+    # Save recommendations to CSV
+    save_recommendations_to_csv(user_query, shoe_recommendations.recommendations, recommendations_csv)
     
     for rec in shoe_recommendations.recommendations: # type: ignore
         print(f"\n{rec.rank}. {rec.product_model}")
