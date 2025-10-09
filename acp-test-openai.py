@@ -15,6 +15,7 @@ import uuid
 import time
 from pathlib import Path
 from typing import List
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 from pydantic import BaseModel
 import openai
@@ -77,14 +78,8 @@ def extract_annotations(response) -> List[URLCitation]:
     
     return annotations
 
-def save_query_to_csv(user_query: UserQuery, web_search_tool_config: dict, response):
+def save_query_to_csv(user_query: UserQuery, web_search_tool_config: dict, response, csv_file: Path):
     """Save query data and OpenAI response info to CSV file"""
-    
-    # Create output directory if it doesn't exist
-    output_dir = Path("./tmp/output")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    
-    csv_file = output_dir / "queries.csv"
     
     # Extract user_location and search_context_size from tool config
     user_location = web_search_tool_config.get('user_location', {})
@@ -109,21 +104,36 @@ def save_query_to_csv(user_query: UserQuery, web_search_tool_config: dict, respo
         'openai_temperature': getattr(response, 'temperature', '')
     }
     
-    # Check if file exists to determine if we need headers
-    file_exists = csv_file.exists()
-    
     # Write to CSV
     with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
         fieldnames = list(row_data.keys())
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-        
-        # Write header if file is new
-        if not file_exists:
-            writer.writeheader()
-        
         writer.writerow(row_data)
+
+def save_sources_to_csv(user_query: UserQuery, sources: List[str], csv_file: Path):
+    """Save web search sources to CSV file"""
     
-    print(f"\n💾 Query data saved to: {csv_file}")
+    # Write to CSV
+    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
+        fieldnames = ['query_id', 'source_position', 'website', 'path', 'url']
+        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+        
+        # Write each source
+        for position, url in enumerate(sources):
+            parsed_url = urlparse(url)
+            
+            # Keep everything before the path (scheme + netloc)
+            website = f"{parsed_url.scheme}://{parsed_url.netloc}"
+            
+            row_data = {
+                'query_id': user_query.id,
+                'source_position': position,
+                'website': website,
+                'path': parsed_url.path,
+                'url': url
+            }
+            
+            writer.writerow(row_data)
 
 def main():
     load_dotenv()
@@ -138,6 +148,32 @@ def main():
     
     print(f"Query ID: {user_query.id}")
     print(f"Query: {user_query.query}")
+    
+    # Setup CSV files
+    output_dir = Path("./tmp/output")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    
+    queries_csv = output_dir / "queries.csv"
+    sources_csv = output_dir / "sources.csv"
+    
+    # Create CSV files with headers if they don't exist
+    if not queries_csv.exists():
+        with open(queries_csv, 'w', newline='', encoding='utf-8') as csvfile:
+            fieldnames = [
+                'query_id', 'timestamp', 'user_query',
+                'openai_websearch_tool_user_location_city', 'openai_websearch_tool_user_location_country',
+                'openai_websearch_tool_user_location_region', 'openai_websearch_tool_user_location_timezone',
+                'openai_websearch_tool_search_context_size', 'openai_created_at', 'openai_status',
+                'openai_error', 'openai_incomplete_details', 'openai_instructions', 'openai_model', 'openai_temperature'
+            ]
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+            writer.writeheader()
+    
+    if not sources_csv.exists():
+        with open(sources_csv, 'w', newline='', encoding='utf-8') as csvfile:
+            fieldnames = ['query_id', 'source_position', 'website', 'path', 'url']
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+            writer.writeheader()
 
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
     
@@ -188,8 +224,7 @@ def main():
     print(f"Status: {response.status}")
     print("=" * 70)
     
-    # Save query data to CSV
-    save_query_to_csv(user_query, web_search_tool_config, response)
+    save_query_to_csv(user_query, web_search_tool_config, response, queries_csv)
     
     shoe_recommendations = response.output_parsed
     
@@ -206,6 +241,8 @@ def main():
     sources = extract_sources(response)
     for i, url in enumerate(sources, 1):
         print(f"\n[{i}] {url}")
+    
+    save_sources_to_csv(user_query, sources, sources_csv)
 
     print("\n" + "=" * 70)
     print("📖 Web Search Annotations")
