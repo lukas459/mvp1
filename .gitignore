@@ -166,3 +166,7 @@ cython_debug/
 
 # Temporary directories
 tmp/
+
+# Docker
+docker-compose.override.yml
+.docker/

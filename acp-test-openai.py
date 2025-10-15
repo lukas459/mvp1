@@ -20,6 +20,10 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 import openai
 
+from db.models import ACPQuery
+from db.csv_writer import ACPQueryCSVWriter
+from db.postgresql import PostgreSQLQueryRepository
+
 class ShoeRecommendation(BaseModel):
     rank: int
     product_model: str
@@ -111,37 +115,27 @@ def extract_annotations(response, recommendations: List[ShoeRecommendation]) -> 
     
     return annotations
 
-def save_query_to_csv(user_query: UserQuery, web_search_tool_config: dict, response, csv_file: Path):
-    """Save query data and OpenAI response info to CSV file"""
+def save_query(user_query: UserQuery, web_search_tool_config: dict, response, csv_file: Path):
+    """Create and save query to both CSV and database."""
+    acp_query = ACPQuery.from_openai_response(
+        user_query=user_query.query,
+        web_search_config=web_search_tool_config,
+        openai_response=response,
+        query_id=user_query.id,
+        timestamp=user_query.timestamp
+    )
     
-    # Extract user_location and search_context_size from tool config
-    user_location = web_search_tool_config.get('user_location', {})
-    search_context_size = web_search_tool_config.get('search_context_size', '')
+    # Save to CSV
+    csv_writer = ACPQueryCSVWriter(csv_file)
+    csv_writer.write_query(acp_query)
     
-    # Prepare row data
-    row_data = {
-        'query_id': user_query.id,
-        'timestamp': user_query.timestamp,
-        'user_query': user_query.query,
-        'openai_websearch_tool_user_location_city': user_location.get('city', ''),
-        'openai_websearch_tool_user_location_country': user_location.get('country', ''),
-        'openai_websearch_tool_user_location_region': user_location.get('region', ''),
-        'openai_websearch_tool_user_location_timezone': user_location.get('timezone', ''),
-        'openai_websearch_tool_search_context_size': search_context_size,
-        'openai_created_at': getattr(response, 'created_at', ''),
-        'openai_status': getattr(response, 'status', ''),
-        'openai_error': str(getattr(response, 'error', '')) if getattr(response, 'error', None) else '',
-        'openai_incomplete_details': str(getattr(response, 'incomplete_details', '')) if getattr(response, 'incomplete_details', None) else '',
-        'openai_instructions': str(getattr(response, 'instructions', '')) if getattr(response, 'instructions', None) else '',
-        'openai_model': getattr(response, 'model', ''),
-        'openai_temperature': getattr(response, 'temperature', '')
-    }
-    
-    # Write to CSV
-    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
-        fieldnames = list(row_data.keys())
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-        writer.writerow(row_data)
+    # Save to database (with silent fallback)
+    try:
+        db_repository = PostgreSQLQueryRepository()
+        db_repository.save_query(acp_query)
+        db_repository.close()
+    except Exception:
+        pass
 
 def save_sources_to_csv(user_query: UserQuery, sources: List[str], csv_file: Path):
     """Save web search sources to CSV file"""
@@ -239,18 +233,7 @@ def main():
     recommendations_csv = output_dir / "recommendations.csv"
     annotations_csv = output_dir / "annotations.csv"
     
-    # Create CSV files with headers if they don't exist
-    if not queries_csv.exists():
-        with open(queries_csv, 'w', newline='', encoding='utf-8') as csvfile:
-            fieldnames = [
-                'query_id', 'timestamp', 'user_query',
-                'openai_websearch_tool_user_location_city', 'openai_websearch_tool_user_location_country',
-                'openai_websearch_tool_user_location_region', 'openai_websearch_tool_user_location_timezone',
-                'openai_websearch_tool_search_context_size', 'openai_created_at', 'openai_status',
-                'openai_error', 'openai_incomplete_details', 'openai_instructions', 'openai_model', 'openai_temperature'
-            ]
-            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-            writer.writeheader()
+    # CSV headers are now managed by ACPQueryCSVWriter
     
     if not sources_csv.exists():
         with open(sources_csv, 'w', newline='', encoding='utf-8') as csvfile:
@@ -319,7 +302,7 @@ def main():
     print(f"Status: {response.status}")
     print("=" * 70)
     
-    save_query_to_csv(user_query, web_search_tool_config, response, queries_csv)
+    save_query(user_query, web_search_tool_config, response, queries_csv)
     
     shoe_recommendations = response.output_parsed
     
