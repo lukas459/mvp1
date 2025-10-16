@@ -134,6 +134,18 @@ def main():
         default=2,
         help="Number of prompts to generate per attribute (default: 2)"
     )
+    parser.add_argument(
+        "--attributes-file",
+        type=str,
+        default="./tmp/input/attributes.csv",
+        help="Path to the attributes CSV file (default: ./tmp/input/attributes.csv)"
+    )
+    parser.add_argument(
+        "--output-file",
+        type=str,
+        default="./tmp/output/prompts.csv",
+        help="Path to the output prompts CSV file (default: ./tmp/output/prompts.csv)"
+    )
     args = parser.parse_args()
 
     load_dotenv()
@@ -141,21 +153,18 @@ def main():
     print(f"Starting prompt generation for '{args.product_category}' (generating {args.num_prompts} prompts per attribute)...")
 
     # Setup paths
-    input_dir = Path("./tmp/input")
-    output_dir = Path("./tmp/output")
-
-    input_csv = input_dir / "attributes.csv"
-    output_csv = output_dir / "prompts.csv"
+    input_csv = Path(args.attributes_file)
+    output_csv = Path(args.output_file)
 
     # Validate input file exists
     if not input_csv.exists():
         print(f"Error: Input file {input_csv} does not exist")
         print("Please create the input file with columns: attribute, reasoning")
-        print(f"Example usage: uv run acp-generate-prompts.py 'running shoes' --num-prompts 3")
+        print(f"Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --output-file ./my-prompts.csv --num-prompts 3")
         sys.exit(1)
 
     # Create output directory
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_csv.parent.mkdir(parents=True, exist_ok=True)
 
     # Initialize OpenAI client
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
