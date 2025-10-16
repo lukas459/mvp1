@@ -106,6 +106,25 @@ Respond with 2-3 sentences.""",
         )
 
 
+# Consumer Product Attribute Prompts
+PRODUCT_ATTRIBUTE_SYSTEM_PROMPT = (
+    "You are an expert in consumer behavior and LLM prompt engineering. Your task is to create "
+    "prompts that represent how real consumers would naturally ask about product attributes. "
+    "These prompts should use consumer-friendly, everyday language that shoppers and buyers "
+    "would actually use when searching or inquiring about products - not technical or expert terminology. "
+    "Focus on the practical benefits and real-world concerns that matter to everyday users. "
+    "Generate exactly {num_prompts} prompts per attribute that capture different ways consumers "
+    "might express interest in or ask questions about that specific product attribute."
+)
+
+PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE = (
+    "Product Attribute: {attribute}\n"
+    "Why this matters to consumers: {reasoning}\n\n"
+    "Generate consumer-friendly prompts that represent how real shoppers would ask about this attribute. "
+    "Use natural, everyday language that regular people use when shopping, not expert or technical terms."
+)
+
+
 # Export all prompts for easy access
 SEARCH_QUERY_PROMPT = JobAnalysisPrompts.search_query_generation()
 PAIN_POINTS_PROMPT = JobAnalysisPrompts.pain_points_analysis()
