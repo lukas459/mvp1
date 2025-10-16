@@ -63,12 +63,16 @@ def read_attributes_csv(csv_file: Path) -> list[AttributeInput]:
     return attributes
 
 
-def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: AttributeInput, num_prompts: int = 2) -> list[str]:
+def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: AttributeInput, product_category: str, num_prompts: int = 2) -> list[str]:
     """Generate consumer-friendly prompts for a given product attribute using OpenAI GPT-4o"""
 
-    system_prompt = PRODUCT_ATTRIBUTE_SYSTEM_PROMPT.format(num_prompts=num_prompts)
+    system_prompt = PRODUCT_ATTRIBUTE_SYSTEM_PROMPT.format(
+        product_category=product_category,
+        num_prompts=num_prompts
+    )
 
     user_prompt = PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE.format(
+        product_category=product_category,
         attribute=attribute_input.attribute,
         reasoning=attribute_input.reasoning
     )
@@ -121,6 +125,10 @@ def main():
     # Parse command line arguments
     parser = argparse.ArgumentParser(description="Generate consumer-friendly prompts from product attributes")
     parser.add_argument(
+        "product_category",
+        help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
+    )
+    parser.add_argument(
         "--num-prompts",
         type=int,
         default=2,
@@ -130,7 +138,7 @@ def main():
 
     load_dotenv()
 
-    print(f"Starting prompt generation (generating {args.num_prompts} prompts per attribute)...")
+    print(f"Starting prompt generation for '{args.product_category}' (generating {args.num_prompts} prompts per attribute)...")
 
     # Setup paths
     input_dir = Path("./tmp/input")
@@ -143,6 +151,7 @@ def main():
     if not input_csv.exists():
         print(f"Error: Input file {input_csv} does not exist")
         print("Please create the input file with columns: attribute, reasoning")
+        print(f"Example usage: uv run acp-generate-prompts.py 'running shoes' --num-prompts 3")
         sys.exit(1)
 
     # Create output directory
@@ -163,12 +172,12 @@ def main():
         print(f"\nProcessing attribute {i}/{len(attributes)}: {attr.attribute}")
 
         try:
-            generated_prompts = generate_prompts_for_attribute(client, attr, args.num_prompts)
+            generated_prompts = generate_prompts_for_attribute(client, attr, args.product_category, args.num_prompts)
 
             for prompt_text in generated_prompts:
                 prompt_output = PromptOutput.create(attr.attribute, prompt_text)
                 all_prompts.append(prompt_output)
-                print(f"  Generated prompt: {prompt_text[:100]}...")
+                print(f"  Generated prompt: {prompt_text[:100]}")
 
         except Exception as e:
             print(f"  Error generating prompts for '{attr.attribute}': {e}")

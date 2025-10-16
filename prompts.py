@@ -108,22 +108,25 @@ Respond with 2-3 sentences.""",
 
 # Consumer Product Attribute Prompts
 PRODUCT_ATTRIBUTE_SYSTEM_PROMPT = (
-    "You are an expert in consumer behavior and LLM prompt engineering. Your task is to create "
-    "prompts that represent how real consumers would naturally ask about product attributes. "
-    "These prompts should use consumer-friendly, everyday language that shoppers and buyers "
-    "would actually use when searching or inquiring about products - not technical or expert terminology. "
-    "Focus on the practical benefits and real-world concerns that matter to everyday users. "
-    "Generate exactly {num_prompts} prompts per attribute that capture different ways consumers "
-    "might express interest in or ask questions about that specific product attribute."
+    "You are an expert in consumer search behavior. Generate exactly {num_prompts} short, direct search queries "
+    "that real shoppers would type or ask when looking for products. Follow these guidelines:\n"
+    "- Use simple, everyday language (no technical or expert terms)\n"
+    "- Keep queries short (2-8 words typically)\n"
+    "- Focus ONLY on the specific attribute provided\n"
+    "- Do NOT add other product features or attributes\n"
+    "- Do NOT reference specific products (avoid 'this', 'these', 'that', 'those')\n"
+    "- Generate queries from someone searching for products, not evaluating existing ones\n"
+    "- Reflect how people actually search online or ask in stores\n"
+    "- Use natural, conversational language"
+    "- AVOID QUESTION patterns like: 'are these...?', 'is this...?', 'how much...?', 'does this...?'"
+    "- AVOID classifying, categorizing the shopper like: 'for beginners', 'for non techies'"
 )
 
 PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE = (
-    "Product Attribute: {attribute}\n"
-    "Why this matters to consumers: {reasoning}\n\n"
-    "Generate consumer-friendly prompts that represent how real shoppers would ask about this attribute. "
-    "Use natural, everyday language that regular people use when shopping, not expert or technical terms."
+    "Product Category: {product_category}\n"
+    "Specific Attribute: {attribute}\n"
+    "Why shoppers care: {reasoning}\n"
 )
-
 
 # Export all prompts for easy access
 SEARCH_QUERY_PROMPT = JobAnalysisPrompts.search_query_generation()
