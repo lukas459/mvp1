@@ -20,7 +20,9 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-from db.csv_writer import ACPQueryCSVWriter, RecommendationCSVWriter
+from csv_writer import (ACPQueryCSVWriter, AnnotationsCSVWriter,
+                        RecommendationCSVWriter, SourcesCSVWriter,
+                        setup_csv_files)
 from db.models import ACPQuery, Recommendation
 from db.postgresql import PostgreSQLQueryRepository, PostgreSQLRecommendationRepository
 from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
@@ -141,28 +143,8 @@ def save_query(user_query: UserQuery, web_search_tool_config: dict, response, cs
 
 def save_sources_to_csv(user_query: UserQuery, sources: list[str], csv_file: Path):
     """Save web search sources to CSV file"""
-
-    # Write to CSV
-    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
-        fieldnames = ['query_id', 'source_position', 'website', 'path', 'url']
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-
-        # Write each source
-        for position, url in enumerate(sources):
-            parsed_url = urlparse(url)
-
-            # Keep everything before the path (scheme + netloc)
-            website = f"{parsed_url.scheme}://{parsed_url.netloc}"
-
-            row_data = {
-                'query_id': user_query.id,
-                'source_position': position,
-                'website': website,
-                'path': parsed_url.path,
-                'url': url
-            }
-
-            writer.writerow(row_data)
+    csv_writer = SourcesCSVWriter(csv_file)
+    csv_writer.write_sources(user_query.id, sources)
 
 def save_recommendations(user_query: UserQuery, recommendations: list[ProductRecommendation], csv_file: Path):
     """Save product recommendations to database and CSV file"""
@@ -193,59 +175,9 @@ def save_recommendations(user_query: UserQuery, recommendations: list[ProductRec
 
 def save_annotations_to_csv(user_query: UserQuery, annotations: list[URLCitation], csv_file: Path):
     """Save URL annotations to CSV file"""
+    csv_writer = AnnotationsCSVWriter(csv_file)
+    csv_writer.write_annotations(user_query.id, annotations)
 
-    # Write to CSV
-    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
-        fieldnames = ['query_id', 'recommendation_rank', 'website', 'path', 'url', 'start_index', 'end_index']
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-
-        # Write each annotation
-        for annotation in annotations:
-            parsed_url = urlparse(annotation.url)
-
-            # Keep everything before the path (scheme + netloc)
-            website = f"{parsed_url.scheme}://{parsed_url.netloc}"
-
-            row_data = {
-                'query_id': user_query.id,
-                'website': website,
-                'path': parsed_url.path,
-                'url': annotation.url,
-                'start_index': annotation.start_index,
-                'end_index': annotation.end_index,
-                'recommendation_rank': ','.join(map(str, annotation.recommendation_ranks)) if annotation.recommendation_ranks else ''
-            }
-
-            writer.writerow(row_data)
-
-def setup_csv_files(output_dir: Path) -> tuple[Path, Path, Path, Path]:
-    """Setup and create CSV files with headers if they don't exist."""
-    output_dir.mkdir(parents=True, exist_ok=True)
-    
-    queries_csv = output_dir / "queries.csv"
-    sources_csv = output_dir / "sources.csv"
-    recommendations_csv = output_dir / "recommendations.csv"
-    annotations_csv = output_dir / "annotations.csv"
-    
-    if not sources_csv.exists():
-        with open(sources_csv, 'w', newline='', encoding='utf-8') as csvfile:
-            fieldnames = ['query_id', 'source_position', 'website', 'path', 'url']
-            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-            writer.writeheader()
-    
-    if not recommendations_csv.exists():
-        with open(recommendations_csv, 'w', newline='', encoding='utf-8') as csvfile:
-            fieldnames = ['query_id', 'rank', 'brand', 'model', 'url', 'reason']
-            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-            writer.writeheader()
-    
-    if not annotations_csv.exists():
-        with open(annotations_csv, 'w', newline='', encoding='utf-8') as csvfile:
-            fieldnames = ['query_id', 'recommendation_rank', 'website', 'path', 'url', 'start_index', 'end_index']
-            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-            writer.writeheader()
-    
-    return queries_csv, sources_csv, recommendations_csv, annotations_csv
 
 def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple:
     """Configure OpenAI client and run the LLM call."""
