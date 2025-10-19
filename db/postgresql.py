@@ -57,7 +57,7 @@ class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
         acp_query = query
 
         insert_query = sql.SQL("""
-            INSERT INTO acp_queries_openai (
+            INSERT INTO queries (
                 query_id, timestamp, user_query,
                 openai_websearch_tool_user_location_city,
                 openai_websearch_tool_user_location_country,
@@ -96,7 +96,7 @@ class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
 
     def get_query_by_id(self, query_id: str) -> dict[str, Any] | None:
         """Retrieve a query by its ID."""
-        select_query = sql.SQL("SELECT * FROM acp_queries_openai WHERE query_id = %s")
+        select_query = sql.SQL("SELECT * FROM queries WHERE query_id = %s")
 
         conn = self._get_connection()
         with conn.cursor() as cursor:

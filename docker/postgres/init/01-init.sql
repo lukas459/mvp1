@@ -5,8 +5,8 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- Create acp_queries_openai table based on the CSV structure
-CREATE TABLE IF NOT EXISTS acp_queries_openai (
+-- Create queries table based on the CSV structure
+CREATE TABLE IF NOT EXISTS queries (
     query_id UUID PRIMARY KEY,
     timestamp BIGINT NOT NULL,
     user_query TEXT NOT NULL,
@@ -27,10 +27,10 @@ CREATE TABLE IF NOT EXISTS acp_queries_openai (
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_acp_queries_openai_timestamp ON acp_queries_openai(timestamp);
-CREATE INDEX IF NOT EXISTS idx_acp_queries_openai_status ON acp_queries_openai(openai_status);
-CREATE INDEX IF NOT EXISTS idx_acp_queries_openai_model ON acp_queries_openai(openai_model);
-CREATE INDEX IF NOT EXISTS idx_acp_queries_openai_user_query ON acp_queries_openai USING GIN (to_tsvector('english', user_query));
+CREATE INDEX IF NOT EXISTS idx_queries_timestamp ON queries(timestamp);
+CREATE INDEX IF NOT EXISTS idx_queries_status ON queries(openai_status);
+CREATE INDEX IF NOT EXISTS idx_queries_model ON queries(openai_model);
+CREATE INDEX IF NOT EXISTS idx_queries_user_query ON queries USING GIN (to_tsvector('english', user_query));
 
 -- Create recommendations table based on ProductRecommendation model
 CREATE TABLE IF NOT EXISTS recommendations (
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS recommendations (
     reason TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (query_id) REFERENCES acp_queries_openai(query_id) ON DELETE CASCADE
+    FOREIGN KEY (query_id) REFERENCES queries(query_id) ON DELETE CASCADE
 );
 
 -- Create indexes for recommendations table
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS annotations (
     recommendation_ranks INTEGER[],
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (query_id) REFERENCES acp_queries_openai(query_id) ON DELETE CASCADE
+    FOREIGN KEY (query_id) REFERENCES queries(query_id) ON DELETE CASCADE
 );
 
 -- Create indexes for annotations table
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS sources (
     url TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    FOREIGN KEY (query_id) REFERENCES acp_queries_openai(query_id) ON DELETE CASCADE
+    FOREIGN KEY (query_id) REFERENCES queries(query_id) ON DELETE CASCADE
 );
 
 -- Create indexes for sources table
