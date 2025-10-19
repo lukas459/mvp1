@@ -160,7 +160,7 @@ def main():
     if not input_csv.exists():
         print(f"Error: Input file {input_csv} does not exist")
         print("Please create the input file with columns: attribute, reasoning")
-        print(f"Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --output-file ./my-prompts.csv --num-prompts 3")
+        print("Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --output-file ./my-prompts.csv --num-prompts 3")
         sys.exit(1)
 
     # Create output directory
