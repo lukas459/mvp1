@@ -18,6 +18,7 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
+from csv_writer import PromptsCSVWriter
 from prompts import (
     PRODUCT_ATTRIBUTE_SYSTEM_PROMPT,
     PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE,
@@ -99,26 +100,8 @@ def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: Attri
 
 def save_prompts_to_csv(prompts: list[PromptOutput], csv_file: Path):
     """Save generated prompts to CSV file"""
-
-    # Create CSV with headers if it doesn't exist
-    if not csv_file.exists():
-        with open(csv_file, 'w', newline='', encoding='utf-8') as csvfile:
-            fieldnames = ['id', 'attribute', 'prompt']
-            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-            writer.writeheader()
-
-    # Append prompts to CSV
-    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
-        fieldnames = ['id', 'attribute', 'prompt']
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-
-        for prompt_output in prompts:
-            row_data = {
-                'id': prompt_output.id,
-                'attribute': prompt_output.attribute,
-                'prompt': prompt_output.prompt
-            }
-            writer.writerow(row_data)
+    csv_writer = PromptsCSVWriter(csv_file)
+    csv_writer.write_prompts(prompts)
 
 
 def main():
