@@ -212,3 +212,133 @@ class ACPQuery(BaseModel):
             updates['openai_error'] = error
 
         return self.model_copy(update=updates)
+
+
+class Recommendation(BaseModel):
+    """
+    Primary domain model for product recommendations.
+    This is the main entity for recommendation operations.
+    """
+
+    model_config = ConfigDict(
+        validate_assignment=True,
+        use_enum_values=True,
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    # Core required fields
+    recommendation_id: str = Field(..., description="Unique identifier for the recommendation")
+    query_id: str = Field(..., description="Foreign key to the query that generated this recommendation")
+    rank: int = Field(..., description="Rank/position of this recommendation (1-based)", ge=1, le=100)
+    product_model: str = Field(..., description="Product model name", min_length=1, max_length=500)
+    product_brand: str = Field(..., description="Product brand name", min_length=1, max_length=255)
+    product_link: str = Field(..., description="Link to the product", min_length=1)
+    reason: str = Field(..., description="Reason for the recommendation", min_length=1)
+
+    # Audit fields
+    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
+    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
+
+    @field_validator('recommendation_id')
+    @classmethod
+    def validate_recommendation_id(cls, v: str) -> str:
+        """Validate recommendation_id is a valid UUID format."""
+        try:
+            uuid.UUID(v)
+            return v
+        except ValueError:
+            raise ValueError("recommendation_id must be a valid UUID")
+
+    @field_validator('query_id')
+    @classmethod
+    def validate_query_id(cls, v: str) -> str:
+        """Validate query_id is a valid UUID format."""
+        try:
+            uuid.UUID(v)
+            return v
+        except ValueError:
+            raise ValueError("query_id must be a valid UUID")
+
+    @field_validator('product_link')
+    @classmethod
+    def validate_product_link(cls, v: str) -> str:
+        """Validate product_link is a valid URL format."""
+        if not v.startswith(('http://', 'https://')):
+            raise ValueError("product_link must be a valid URL starting with http:// or https://")
+        return v
+
+    @model_validator(mode='after')
+    def validate_timestamps(self) -> 'Recommendation':
+        """Validate timestamp relationships."""
+        now = datetime.now()
+
+        # Ensure created_at is not in the future
+        if self.created_at > now:
+            raise ValueError("created_at cannot be in the future")
+
+        # Ensure updated_at >= created_at
+        if self.updated_at < self.created_at:
+            raise ValueError("updated_at cannot be before created_at")
+
+        return self
+
+    @classmethod
+    def create_new(
+        cls,
+        query_id: str,
+        rank: int,
+        product_model: str,
+        product_brand: str,
+        product_link: str,
+        reason: str,
+        recommendation_id: str | None = None,
+        **kwargs
+    ) -> 'Recommendation':
+        """
+        Factory method to create a new Recommendation with proper defaults.
+        
+        Args:
+            query_id: UUID of the query this recommendation belongs to
+            rank: Rank/position of the recommendation
+            product_model: Name of the product model
+            product_brand: Name of the product brand
+            product_link: URL link to the product
+            reason: Reason for the recommendation
+            recommendation_id: Optional UUID string, generates new one if not provided
+            **kwargs: Additional fields for the recommendation
+        
+        Returns:
+            Validated Recommendation instance
+        """
+        return cls(
+            recommendation_id=recommendation_id or str(uuid.uuid4()),
+            query_id=query_id,
+            rank=rank,
+            product_model=product_model,
+            product_brand=product_brand,
+            product_link=product_link,
+            reason=reason,
+            **kwargs
+        )
+
+    def to_db_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for database insertion."""
+        return self.model_dump()
+
+    def to_csv_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for CSV writing."""
+        data = self.model_dump()
+        # Convert None values to empty strings for CSV
+        for key, value in data.items():
+            if value is None:
+                data[key] = ''
+            elif isinstance(value, datetime):
+                # Skip datetime fields for CSV (not in original CSV structure)
+                continue
+
+        # Remove audit fields that weren't in original CSV
+        data.pop('created_at', None)
+        data.pop('updated_at', None)
+
+        return data

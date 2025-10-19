@@ -20,9 +20,9 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-from db.csv_writer import ACPQueryCSVWriter
-from db.models import ACPQuery
-from db.postgresql import PostgreSQLQueryRepository
+from db.csv_writer import ACPQueryCSVWriter, RecommendationCSVWriter
+from db.models import ACPQuery, Recommendation
+from db.postgresql import PostgreSQLQueryRepository, PostgreSQLRecommendationRepository
 from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
 
 
@@ -164,26 +164,32 @@ def save_sources_to_csv(user_query: UserQuery, sources: list[str], csv_file: Pat
 
             writer.writerow(row_data)
 
-def save_recommendations_to_csv(user_query: UserQuery, recommendations: list[ProductRecommendation], csv_file: Path):
-    """Save product recommendations to CSV file"""
-
-    # Write to CSV
-    with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
-        fieldnames = ['query_id', 'rank', 'brand', 'model', 'url', 'reason']
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-
-        # Write each recommendation
-        for rec in recommendations:
-            row_data = {
-                'query_id': user_query.id,
-                'rank': rec.rank,
-                'brand': rec.product_brand,
-                'model': rec.product_model,
-                'url': rec.product_link,
-                'reason': rec.reason
-            }
-
-            writer.writerow(row_data)
+def save_recommendations(user_query: UserQuery, recommendations: list[ProductRecommendation], csv_file: Path):
+    """Save product recommendations to database and CSV file"""
+    
+    # Convert ProductRecommendation to Recommendation domain models
+    recommendation_models = []
+    for rec in recommendations:
+        recommendation_model = Recommendation.create_new(
+            query_id=user_query.id,
+            rank=rec.rank,
+            product_model=rec.product_model,
+            product_brand=rec.product_brand,
+            product_link=rec.product_link,
+            reason=rec.reason
+        )
+        recommendation_models.append(recommendation_model)
+    
+    # Save to database
+    db_repo = PostgreSQLRecommendationRepository()
+    try:
+        db_repo.save_recommendations(recommendation_models)
+    finally:
+        db_repo.close()
+    
+    # Save to CSV using the new CSV writer
+    csv_writer = RecommendationCSVWriter(csv_file)
+    csv_writer.write_recommendations(recommendation_models)
 
 def save_annotations_to_csv(user_query: UserQuery, annotations: list[URLCitation], csv_file: Path):
     """Save URL annotations to CSV file"""
@@ -212,57 +218,39 @@ def save_annotations_to_csv(user_query: UserQuery, annotations: list[URLCitation
 
             writer.writerow(row_data)
 
-def main():
-    # Parse command line arguments
-    parser = argparse.ArgumentParser(description="Generate product recommendations using OpenAI with web search")
-    parser.add_argument(
-        "product_category",
-        help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
-    )
-    parser.add_argument(
-        "query",
-        help="User query for the product recommendation"
-    )
-    args = parser.parse_args()
-
-    load_dotenv()
-
-    user_query = UserQuery.create(args.query)
-
-    print(f"Query ID: {user_query.id}")
-    print(f"Query: {user_query.query}")
-
-    # Setup CSV files
-    output_dir = Path("./tmp/output")
+def setup_csv_files(output_dir: Path) -> tuple[Path, Path, Path, Path]:
+    """Setup and create CSV files with headers if they don't exist."""
     output_dir.mkdir(parents=True, exist_ok=True)
-
+    
     queries_csv = output_dir / "queries.csv"
     sources_csv = output_dir / "sources.csv"
     recommendations_csv = output_dir / "recommendations.csv"
     annotations_csv = output_dir / "annotations.csv"
-
-    # CSV headers are now managed by ACPQueryCSVWriter
-
+    
     if not sources_csv.exists():
         with open(sources_csv, 'w', newline='', encoding='utf-8') as csvfile:
             fieldnames = ['query_id', 'source_position', 'website', 'path', 'url']
             writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
             writer.writeheader()
-
+    
     if not recommendations_csv.exists():
         with open(recommendations_csv, 'w', newline='', encoding='utf-8') as csvfile:
             fieldnames = ['query_id', 'rank', 'brand', 'model', 'url', 'reason']
             writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
             writer.writeheader()
-
+    
     if not annotations_csv.exists():
         with open(annotations_csv, 'w', newline='', encoding='utf-8') as csvfile:
             fieldnames = ['query_id', 'recommendation_rank', 'website', 'path', 'url', 'start_index', 'end_index']
             writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
             writer.writeheader()
+    
+    return queries_csv, sources_csv, recommendations_csv, annotations_csv
 
+def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple:
+    """Configure OpenAI client and run the LLM call."""
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
-
+    
     # Web search tool configuration
     web_search_tool_config = {
         "type": "web_search",
@@ -275,14 +263,14 @@ def main():
             "timezone": "America/New_York"
         }
     }
-
+    
     response = client.responses.parse(
         model="gpt-4o",
         tools=[web_search_tool_config],
         input=[
             {
                 "role": "system",
-                "content": SHOPPER_ASSISTANT_SYSTEM_PROMPT.format(product_category=args.product_category)
+                "content": SHOPPER_ASSISTANT_SYSTEM_PROMPT.format(product_category=product_category)
             },
             {
                 "role": "user",
@@ -291,52 +279,85 @@ def main():
         ],
         text_format=ProductRecommendations,
         include=["web_search_call.action.sources"],
-        store=False, # do not store the state of the conversations in openai
+        store=False,  # do not store the state of the conversations in openai
         temperature=0.7,
         tool_choice="required"
     )
+    
+    return response, web_search_tool_config
 
-    print("=" * 70)
+def print_results(user_query: UserQuery, response, product_recommendations: ProductRecommendations, sources: list[str], annotations: list[URLCitation]):
+    """Print all results to console."""
+    print(f"Query ID: {user_query.id}")
+    print(f"Query: {user_query.query}")
+    
+    print("="*70)
     print(f"Response ID: {response.id}")
     print(f"Status: {response.status}")
-    print("=" * 70)
-
-    save_query(user_query, web_search_tool_config, response, queries_csv)
-
-    product_recommendations = response.output_parsed
-
-    # Save recommendations to CSV
-    save_recommendations_to_csv(user_query, product_recommendations.recommendations, recommendations_csv)
-
-    for rec in product_recommendations.recommendations: # type: ignore
+    print("="*70)
+    
+    # Print recommendations
+    for rec in product_recommendations.recommendations:
         print(f"\n{rec.rank}. {rec.product_model}")
         print(f"   Brand: {rec.product_brand}")
         print(f"   Reason: {rec.reason}")
         print(f"   Link: {rec.product_link}")
-
-    print("\n" + "=" * 70)
+    
+    print("\n" + "="*70)
     print("📚 Web Search Sources")
-    print("=" * 70)
-
-    sources = extract_sources(response)
+    print("="*70)
+    
     for i, url in enumerate(sources, 1):
         print(f"\n[{i}] {url}")
-
-    save_sources_to_csv(user_query, sources, sources_csv)
-
-    print("\n" + "=" * 70)
+    
+    print("\n" + "="*70)
     print("📖 Web Search Annotations")
-    print("=" * 70)
-
-    annotations = extract_annotations(response, product_recommendations.recommendations)
-    save_annotations_to_csv(user_query, annotations, annotations_csv)
-
+    print("="*70)
+    
     for i, annotation in enumerate(annotations, 1):
         print(f"\n[{i}] {annotation.title}")
         print(f"    URL: {annotation.url}")
         print(f"    Position: {annotation.start_index}-{annotation.end_index}")
         ranks_display = ','.join(map(str, annotation.recommendation_ranks)) if annotation.recommendation_ranks else 'Not associated'
         print(f"    Recommendation Ranks: {ranks_display}")
+
+def main():
+    """Main function following the specified order."""
+    # Parse arguments
+    parser = argparse.ArgumentParser(description="Generate product recommendations using OpenAI with web search")
+    parser.add_argument(
+        "product_category",
+        help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
+    )
+    parser.add_argument(
+        "query",
+        help="User query for the product recommendation"
+    )
+    args = parser.parse_args()
+    
+    load_dotenv()
+    user_query = UserQuery.create(args.query)
+    
+    # Configure and run LLM calls
+    response, web_search_tool_config = configure_and_run_llm(args.product_category, user_query)
+    
+    # Parse the response into their objects
+    product_recommendations = response.output_parsed
+    sources = extract_sources(response)
+    annotations = extract_annotations(response, product_recommendations.recommendations)
+    
+    # Build the CSV paths
+    output_dir = Path("./tmp/output")
+    queries_csv, sources_csv, recommendations_csv, annotations_csv = setup_csv_files(output_dir)
+    
+    # Save to CSV
+    save_query(user_query, web_search_tool_config, response, queries_csv)
+    save_recommendations(user_query, product_recommendations.recommendations, recommendations_csv)
+    save_sources_to_csv(user_query, sources, sources_csv)
+    save_annotations_to_csv(user_query, annotations, annotations_csv)
+    
+    # Call the function to do the printing
+    print_results(user_query, response, product_recommendations, sources, annotations)
 
 if __name__ == "__main__":
     main()
