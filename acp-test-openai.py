@@ -297,25 +297,28 @@ def print_results(user_query: UserQuery, response, product_recommendations: Prod
         ranks_display = ','.join(map(str, annotation.recommendation_ranks)) if annotation.recommendation_ranks else 'Not associated'
         print(f"    Recommendation Ranks: {ranks_display}")
 
-def main():
-    """Main function following the specified order."""
-    # Parse arguments
-    parser = argparse.ArgumentParser(description="Generate product recommendations using OpenAI with web search")
-    parser.add_argument(
-        "product_category",
-        help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
-    )
-    parser.add_argument(
-        "query",
-        help="User query for the product recommendation"
-    )
-    args = parser.parse_args()
+def read_prompts_from_csv(csv_file_path: str) -> list[str]:
+    """Read prompts from CSV file and return list of prompt strings."""
+    prompts = []
+    csv_path = Path(csv_file_path)
     
-    load_dotenv()
-    user_query = UserQuery.create(args.query)
+    if not csv_path.exists():
+        raise FileNotFoundError(f"Input file not found: {csv_file_path}")
+    
+    with open(csv_path, 'r', newline='', encoding='utf-8') as csvfile:
+        reader = csv.DictReader(csvfile)
+        for row in reader:
+            if 'prompt' in row and row['prompt'].strip():
+                prompts.append(row['prompt'].strip())
+    
+    return prompts
+
+def process_single_query(product_category: str, query: str) -> None:
+    """Process a single query and save results."""
+    user_query = UserQuery.create(query)
     
     # Configure and run LLM calls
-    response, web_search_tool_config = configure_and_run_llm(args.product_category, user_query)
+    response, web_search_tool_config = configure_and_run_llm(product_category, user_query)
     
     # Parse the response into their objects
     product_recommendations = response.output_parsed
@@ -326,14 +329,84 @@ def main():
     output_dir = Path("./tmp/output")
     queries_csv, sources_csv, recommendations_csv, annotations_csv = setup_csv_files(output_dir)
     
-    # Save to CSV
+    # Save to CSV and database
     save_query(user_query, web_search_tool_config, response, queries_csv)
     save_recommendations(user_query, product_recommendations.recommendations, recommendations_csv)
     save_sources(user_query, sources, sources_csv)
     save_annotations(user_query, annotations, annotations_csv)
     
-    # Call the function to do the printing
+    # Print results
     print_results(user_query, response, product_recommendations, sources, annotations)
+
+def main():
+    """Main function following the specified order."""
+    # Parse arguments
+    parser = argparse.ArgumentParser(description="Generate product recommendations using OpenAI with web search")
+    parser.add_argument(
+        "product_category",
+        help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
+    )
+    parser.add_argument(
+        "query",
+        nargs="?",
+        help="User query for the product recommendation (required if --input-file not provided)"
+    )
+    parser.add_argument(
+        "--input-file",
+        type=str,
+        default="./tmp/output/prompts.csv",
+        help="Path to CSV file containing prompts (default: ./tmp/output/prompts.csv)"
+    )
+    args = parser.parse_args()
+    
+    # Determine mode: single query or input file
+    if args.query:
+        # Single query mode - ignore input file
+        input_file_path = None
+    else:
+        # Input file mode - use input file
+        input_file_path = args.input_file
+        if not Path(input_file_path).exists():
+            parser.error(f"Input file not found: {input_file_path}")
+    
+    load_dotenv()
+    
+    if input_file_path:
+        # Input file mode: process multiple prompts from CSV
+        print(f"Reading prompts from: {input_file_path}")
+        
+        try:
+            prompts = read_prompts_from_csv(input_file_path)
+            print(f"Found {len(prompts)} prompts to process")
+            
+            for i, prompt in enumerate(prompts, 1):
+                print(f"\n{'='*80}")
+                print(f"Processing prompt {i}/{len(prompts)}: {prompt}")
+                print(f"{'='*80}")
+                
+                try:
+                    process_single_query(args.product_category, prompt)
+                    print(f"✅ Successfully processed prompt {i}")
+                except Exception as e:
+                    print(f"❌ Error processing prompt {i}: {e}")
+                    continue
+                    
+        except FileNotFoundError as e:
+            print(f"Error: {e}")
+            return
+        except Exception as e:
+            print(f"Error reading prompts: {e}")
+            return
+            
+    else:
+        # Single query mode: process single query
+        print(f"Processing single query: {args.query}")
+        try:
+            process_single_query(args.product_category, args.query)
+            print("✅ Successfully processed query")
+        except Exception as e:
+            print(f"❌ Error processing query: {e}")
+            return
 
 if __name__ == "__main__":
     main()
