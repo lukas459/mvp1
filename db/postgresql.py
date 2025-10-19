@@ -10,8 +10,9 @@ import psycopg2
 import psycopg2.extras
 from psycopg2 import sql
 
-from .interfaces import QueryRepository, RecommendationRepository
-from .models import ACPQuery, Recommendation
+from .interfaces import (AnnotationRepository, QueryRepository,
+                         RecommendationRepository, SourceRepository)
+from .models import ACPQuery, Annotation, Recommendation, Source
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +181,173 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
             SELECT * FROM recommendations 
             WHERE query_id = %s 
             ORDER BY rank ASC
+        """)
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (query_id,))
+            results = cursor.fetchall()
+            return [dict(result) for result in results]
+
+
+class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
+    """PostgreSQL implementation for saving annotations."""
+
+    def save_annotation(self, annotation: Annotation) -> str:
+        """Save a single annotation record to PostgreSQL."""
+        insert_query = sql.SQL("""
+            INSERT INTO annotations (
+                annotation_id, query_id, title, url,
+                start_index, end_index, recommendation_ranks,
+                created_at, updated_at
+            ) VALUES (
+                %(annotation_id)s, %(query_id)s, %(title)s, %(url)s,
+                %(start_index)s, %(end_index)s, %(recommendation_ranks)s,
+                %(created_at)s, %(updated_at)s
+            )
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(insert_query, annotation.to_db_dict())
+                conn.commit()
+                logger.info(f"Saved annotation with ID: {annotation.annotation_id}")
+                return annotation.annotation_id
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to save annotation: {e}")
+            raise
+
+    def save_annotations(self, annotations: list[Annotation]) -> list[str]:
+        """Save multiple annotation records to PostgreSQL."""
+        if not annotations:
+            return []
+
+        insert_query = sql.SQL("""
+            INSERT INTO annotations (
+                annotation_id, query_id, title, url,
+                start_index, end_index, recommendation_ranks,
+                created_at, updated_at
+            ) VALUES (
+                %(annotation_id)s, %(query_id)s, %(title)s, %(url)s,
+                %(start_index)s, %(end_index)s, %(recommendation_ranks)s,
+                %(created_at)s, %(updated_at)s
+            )
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                annotation_data = [ann.to_db_dict() for ann in annotations]
+                cursor.executemany(insert_query, annotation_data)
+                conn.commit()
+                annotation_ids = [ann.annotation_id for ann in annotations]
+                logger.info(f"Saved {len(annotations)} annotations")
+                return annotation_ids
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to save annotations: {e}")
+            raise
+
+    def get_annotation_by_id(self, annotation_id: str) -> dict[str, Any] | None:
+        """Retrieve an annotation by its ID."""
+        select_query = sql.SQL("SELECT * FROM annotations WHERE annotation_id = %s")
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (annotation_id,))
+            result = cursor.fetchone()
+            return dict(result) if result else None
+
+    def get_annotations_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+        """Retrieve all annotations for a query, ordered by start_index."""
+        select_query = sql.SQL("""
+            SELECT * FROM annotations 
+            WHERE query_id = %s 
+            ORDER BY start_index ASC
+        """)
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (query_id,))
+            results = cursor.fetchall()
+            return [dict(result) for result in results]
+
+
+
+class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
+    """PostgreSQL implementation for saving sources."""
+
+    def save_source(self, source: Source) -> str:
+        """Save a single source record to PostgreSQL."""
+        insert_query = sql.SQL("""
+            INSERT INTO sources (
+                source_id, query_id, source_position, url,
+                created_at, updated_at
+            ) VALUES (
+                %(source_id)s, %(query_id)s, %(source_position)s, %(url)s,
+                %(created_at)s, %(updated_at)s
+            )
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(insert_query, source.to_db_dict())
+                conn.commit()
+                logger.info(f"Saved source with ID: {source.source_id}")
+                return source.source_id
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to save source: {e}")
+            raise
+
+    def save_sources(self, sources: list[Source]) -> list[str]:
+        """Save multiple source records to PostgreSQL."""
+        if not sources:
+            return []
+
+        insert_query = sql.SQL("""
+            INSERT INTO sources (
+                source_id, query_id, source_position, url,
+                created_at, updated_at
+            ) VALUES (
+                %(source_id)s, %(query_id)s, %(source_position)s, %(url)s,
+                %(created_at)s, %(updated_at)s
+            )
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                source_data = [src.to_db_dict() for src in sources]
+                cursor.executemany(insert_query, source_data)
+                conn.commit()
+                source_ids = [src.source_id for src in sources]
+                logger.info(f"Saved {len(sources)} sources")
+                return source_ids
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to save sources: {e}")
+            raise
+
+    def get_source_by_id(self, source_id: str) -> dict[str, Any] | None:
+        """Retrieve a source by its ID."""
+        select_query = sql.SQL("SELECT * FROM sources WHERE source_id = %s")
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (source_id,))
+            result = cursor.fetchone()
+            return dict(result) if result else None
+
+    def get_sources_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+        """Retrieve all sources for a query, ordered by position."""
+        select_query = sql.SQL("""
+            SELECT * FROM sources 
+            WHERE query_id = %s 
+            ORDER BY source_position ASC
         """)
 
         conn = self._get_connection()

@@ -90,3 +90,115 @@ class RecommendationRepository(ABC):
             List of recommendation data dictionaries
         """
         pass
+
+
+class AnnotationRepository(ABC):
+    """Abstract repository for annotation operations."""
+
+    @abstractmethod
+    def save_annotation(self, annotation: 'Annotation') -> str:
+        """
+        Save an annotation record to the database.
+        
+        Args:
+            annotation: Annotation model instance
+            
+        Returns:
+            The ID of the saved annotation
+        """
+        pass
+
+    @abstractmethod
+    def save_annotations(self, annotations: list['Annotation']) -> list[str]:
+        """
+        Save multiple annotation records to the database.
+        
+        Args:
+            annotations: List of Annotation model instances
+            
+        Returns:
+            List of IDs of the saved annotations
+        """
+        pass
+
+    @abstractmethod
+    def get_annotation_by_id(self, annotation_id: str) -> dict[str, Any] | None:
+        """
+        Retrieve an annotation by its ID.
+        
+        Args:
+            annotation_id: The unique identifier for the annotation
+            
+        Returns:
+            Annotation data dictionary or None if not found
+        """
+        pass
+
+    @abstractmethod
+    def get_annotations_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+        """
+        Retrieve all annotations for a query.
+        
+        Args:
+            query_id: The unique identifier for the query
+            
+        Returns:
+            List of annotation data dictionaries
+        """
+        pass
+
+
+class SourceRepository(ABC):
+    """Abstract repository for source operations."""
+
+    @abstractmethod
+    def save_source(self, source: 'Source') -> str:
+        """
+        Save a source record to the database.
+        
+        Args:
+            source: Source model instance
+            
+        Returns:
+            The ID of the saved source
+        """
+        pass
+
+    @abstractmethod
+    def save_sources(self, sources: list['Source']) -> list[str]:
+        """
+        Save multiple source records to the database.
+        
+        Args:
+            sources: List of Source model instances
+            
+        Returns:
+            List of IDs of the saved sources
+        """
+        pass
+
+    @abstractmethod
+    def get_source_by_id(self, source_id: str) -> dict[str, Any] | None:
+        """
+        Retrieve a source by its ID.
+        
+        Args:
+            source_id: The unique identifier for the source
+            
+        Returns:
+            Source data dictionary or None if not found
+        """
+        pass
+
+    @abstractmethod
+    def get_sources_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+        """
+        Retrieve all sources for a query.
+        
+        Args:
+            query_id: The unique identifier for the query
+            
+        Returns:
+            List of source data dictionaries
+        """
+        pass

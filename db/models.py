@@ -342,3 +342,272 @@ class Recommendation(BaseModel):
         data.pop('updated_at', None)
 
         return data
+
+
+class Annotation(BaseModel):
+    """
+    Primary domain model for URL annotations/citations.
+    Represents web search citations found in the response.
+    """
+
+    model_config = ConfigDict(
+        validate_assignment=True,
+        use_enum_values=True,
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    # Core required fields
+    annotation_id: str = Field(..., description="Unique identifier for the annotation")
+    query_id: str = Field(..., description="Foreign key to the query that generated this annotation")
+    title: str | None = Field(None, description="Title of the cited content", max_length=500)
+    url: str = Field(..., description="URL of the citation", min_length=1)
+    start_index: int = Field(..., description="Start position in the text", ge=0)
+    end_index: int = Field(..., description="End position in the text", gt=0)
+    recommendation_ranks: list[int] = Field(default_factory=list, description="List of recommendation ranks this annotation is associated with")
+
+    # Audit fields
+    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
+    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
+
+    @field_validator('annotation_id')
+    @classmethod
+    def validate_annotation_id(cls, v: str) -> str:
+        """Validate annotation_id is a valid UUID format."""
+        try:
+            uuid.UUID(v)
+            return v
+        except ValueError:
+            raise ValueError("annotation_id must be a valid UUID")
+
+    @field_validator('query_id')
+    @classmethod
+    def validate_query_id(cls, v: str) -> str:
+        """Validate query_id is a valid UUID format."""
+        try:
+            uuid.UUID(v)
+            return v
+        except ValueError:
+            raise ValueError("query_id must be a valid UUID")
+
+    @field_validator('url')
+    @classmethod
+    def validate_url(cls, v: str) -> str:
+        """Validate url is a valid URL format."""
+        if not v.startswith(('http://', 'https://')):
+            raise ValueError("url must be a valid URL starting with http:// or https://")
+        return v
+
+    @field_validator('recommendation_ranks')
+    @classmethod
+    def validate_recommendation_ranks(cls, v: list[int]) -> list[int]:
+        """Validate recommendation ranks are positive integers."""
+        for rank in v:
+            if rank < 1:
+                raise ValueError("All recommendation ranks must be positive integers")
+        return v
+
+    @model_validator(mode='after')
+    def validate_indices_and_timestamps(self) -> 'Annotation':
+        """Validate index relationships and timestamps."""
+        # Ensure end_index > start_index
+        if self.end_index <= self.start_index:
+            raise ValueError("end_index must be greater than start_index")
+
+        now = datetime.now()
+
+        # Ensure created_at is not in the future
+        if self.created_at > now:
+            raise ValueError("created_at cannot be in the future")
+
+        # Ensure updated_at >= created_at
+        if self.updated_at < self.created_at:
+            raise ValueError("updated_at cannot be before created_at")
+
+        return self
+
+    @classmethod
+    def create_new(
+        cls,
+        query_id: str,
+        url: str,
+        start_index: int,
+        end_index: int,
+        title: str | None = None,
+        recommendation_ranks: list[int] | None = None,
+        annotation_id: str | None = None,
+        **kwargs
+    ) -> 'Annotation':
+        """
+        Factory method to create a new Annotation with proper defaults.
+        
+        Args:
+            query_id: UUID of the query this annotation belongs to
+            url: URL of the citation
+            start_index: Start position in the text
+            end_index: End position in the text
+            title: Optional title of the cited content
+            recommendation_ranks: Optional list of recommendation ranks
+            annotation_id: Optional UUID string, generates new one if not provided
+            **kwargs: Additional fields for the annotation
+        
+        Returns:
+            Validated Annotation instance
+        """
+        return cls(
+            annotation_id=annotation_id or str(uuid.uuid4()),
+            query_id=query_id,
+            title=title,
+            url=url,
+            start_index=start_index,
+            end_index=end_index,
+            recommendation_ranks=recommendation_ranks or [],
+            **kwargs
+        )
+
+    def to_db_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for database insertion."""
+        return self.model_dump()
+
+    def to_csv_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for CSV writing."""
+        data = self.model_dump()
+        # Convert None values to empty strings for CSV
+        for key, value in data.items():
+            if value is None:
+                data[key] = ''
+            elif isinstance(value, datetime):
+                # Skip datetime fields for CSV
+                continue
+            elif isinstance(value, list):
+                # Convert list to comma-separated string for CSV
+                data[key] = ','.join(map(str, value)) if value else ''
+
+        # Remove audit fields that weren't in original CSV
+        data.pop('created_at', None)
+        data.pop('updated_at', None)
+        data.pop('annotation_id', None)  # Not in original CSV
+
+        return data
+
+
+class Source(BaseModel):
+    """
+    Primary domain model for web search sources.
+    Represents URLs discovered during web search operations.
+    """
+
+    model_config = ConfigDict(
+        validate_assignment=True,
+        use_enum_values=True,
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    # Core required fields
+    source_id: str = Field(..., description="Unique identifier for the source")
+    query_id: str = Field(..., description="Foreign key to the query that generated this source")
+    source_position: int = Field(..., description="Position/order of this source in results", ge=1)
+    url: str = Field(..., description="URL of the source", min_length=1)
+
+    # Audit fields
+    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
+    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
+
+    @field_validator('source_id')
+    @classmethod
+    def validate_source_id(cls, v: str) -> str:
+        """Validate source_id is a valid UUID format."""
+        try:
+            uuid.UUID(v)
+            return v
+        except ValueError:
+            raise ValueError("source_id must be a valid UUID")
+
+    @field_validator('query_id')
+    @classmethod
+    def validate_query_id(cls, v: str) -> str:
+        """Validate query_id is a valid UUID format."""
+        try:
+            uuid.UUID(v)
+            return v
+        except ValueError:
+            raise ValueError("query_id must be a valid UUID")
+
+    @field_validator('url')
+    @classmethod
+    def validate_url(cls, v: str) -> str:
+        """Validate url is a valid URL format."""
+        if not v.startswith(('http://', 'https://')):
+            raise ValueError("url must be a valid URL starting with http:// or https://")
+        return v
+
+    @model_validator(mode='after')
+    def validate_timestamps(self) -> 'Source':
+        """Validate timestamp relationships."""
+        now = datetime.now()
+
+        # Ensure created_at is not in the future
+        if self.created_at > now:
+            raise ValueError("created_at cannot be in the future")
+
+        # Ensure updated_at >= created_at
+        if self.updated_at < self.created_at:
+            raise ValueError("updated_at cannot be before created_at")
+
+        return self
+
+    @classmethod
+    def create_new(
+        cls,
+        query_id: str,
+        url: str,
+        source_position: int,
+        source_id: str | None = None,
+        **kwargs
+    ) -> 'Source':
+        """
+        Factory method to create a new Source with proper defaults.
+        
+        Args:
+            query_id: UUID of the query this source belongs to
+            url: URL of the source
+            source_position: Position/order of this source
+            source_id: Optional UUID string, generates new one if not provided
+            **kwargs: Additional fields for the source
+        
+        Returns:
+            Validated Source instance
+        """
+        return cls(
+            source_id=source_id or str(uuid.uuid4()),
+            query_id=query_id,
+            source_position=source_position,
+            url=url,
+            **kwargs
+        )
+
+    def to_db_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for database insertion."""
+        return self.model_dump()
+
+    def to_csv_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for CSV writing."""
+        from urllib.parse import urlparse
+        
+        data = self.model_dump()
+        
+        # Parse URL to get website and path
+        parsed_url = urlparse(self.url)
+        website = f"{parsed_url.scheme}://{parsed_url.netloc}"
+        
+        # Build CSV dict with specific fields
+        csv_data = {
+            'query_id': self.query_id,
+            'source_position': self.source_position,
+            'website': website,
+            'path': parsed_url.path,
+            'url': self.url
+        }
+        
+        return csv_data

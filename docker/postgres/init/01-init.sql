@@ -52,3 +52,38 @@ CREATE INDEX IF NOT EXISTS idx_recommendations_rank ON recommendations(rank);
 CREATE INDEX IF NOT EXISTS idx_recommendations_brand ON recommendations(product_brand);
 CREATE INDEX IF NOT EXISTS idx_recommendations_model ON recommendations USING GIN (to_tsvector('english', product_model));
 CREATE INDEX IF NOT EXISTS idx_recommendations_reason ON recommendations USING GIN (to_tsvector('english', reason));
+
+-- Create annotations table for URL citations
+CREATE TABLE IF NOT EXISTS annotations (
+    annotation_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    query_id UUID NOT NULL,
+    title VARCHAR(500),
+    url TEXT NOT NULL,
+    start_index INTEGER NOT NULL,
+    end_index INTEGER NOT NULL,
+    recommendation_ranks INTEGER[],
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    FOREIGN KEY (query_id) REFERENCES acp_queries_openai(query_id) ON DELETE CASCADE
+);
+
+-- Create indexes for annotations table
+CREATE INDEX IF NOT EXISTS idx_annotations_query_id ON annotations(query_id);
+CREATE INDEX IF NOT EXISTS idx_annotations_url ON annotations(url);
+CREATE INDEX IF NOT EXISTS idx_annotations_recommendation_ranks ON annotations USING GIN(recommendation_ranks);
+
+-- Create sources table for web search sources
+CREATE TABLE IF NOT EXISTS sources (
+    source_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    query_id UUID NOT NULL,
+    source_position INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    FOREIGN KEY (query_id) REFERENCES acp_queries_openai(query_id) ON DELETE CASCADE
+);
+
+-- Create indexes for sources table
+CREATE INDEX IF NOT EXISTS idx_sources_query_id ON sources(query_id);
+CREATE INDEX IF NOT EXISTS idx_sources_position ON sources(source_position);
+CREATE INDEX IF NOT EXISTS idx_sources_url ON sources(url);

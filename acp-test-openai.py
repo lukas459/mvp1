@@ -23,8 +23,11 @@ from pydantic import BaseModel
 from csv_writer import (ACPQueryCSVWriter, AnnotationsCSVWriter,
                         RecommendationCSVWriter, SourcesCSVWriter,
                         setup_csv_files)
-from db.models import ACPQuery, Recommendation
-from db.postgresql import PostgreSQLQueryRepository, PostgreSQLRecommendationRepository
+from db.models import ACPQuery, Annotation, Recommendation, Source
+from db.postgresql import (PostgreSQLAnnotationRepository,
+                           PostgreSQLQueryRepository,
+                           PostgreSQLRecommendationRepository,
+                           PostgreSQLSourceRepository)
 from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
 
 
@@ -43,7 +46,7 @@ class URLCitation(BaseModel):
     start_index: int
     title: str
     url: str
-    recommendation_ranks: list[int] = []  # List of ranks this annotation is associated with
+    recommendation_ranks: list[int] = []
 
 class UserQuery(BaseModel):
     id: str
@@ -141,8 +144,27 @@ def save_query(user_query: UserQuery, web_search_tool_config: dict, response, cs
     except Exception:
         pass
 
-def save_sources_to_csv(user_query: UserQuery, sources: list[str], csv_file: Path):
-    """Save web search sources to CSV file"""
+def save_sources(user_query: UserQuery, sources: list[str], csv_file: Path):
+    """Save web search sources to database and CSV file"""
+    
+    # Convert source URLs to Source domain models
+    source_models = []
+    for position, url in enumerate(sources, 1):
+        source_model = Source.create_new(
+            query_id=user_query.id,
+            url=url,
+            source_position=position
+        )
+        source_models.append(source_model)
+    
+    # Save to database
+    db_repo = PostgreSQLSourceRepository()
+    try:
+        db_repo.save_sources(source_models)
+    finally:
+        db_repo.close()
+    
+    # Save to CSV using the CSV writer (which expects original string URLs)
     csv_writer = SourcesCSVWriter(csv_file)
     csv_writer.write_sources(user_query.id, sources)
 
@@ -173,8 +195,30 @@ def save_recommendations(user_query: UserQuery, recommendations: list[ProductRec
     csv_writer = RecommendationCSVWriter(csv_file)
     csv_writer.write_recommendations(recommendation_models)
 
-def save_annotations_to_csv(user_query: UserQuery, annotations: list[URLCitation], csv_file: Path):
-    """Save URL annotations to CSV file"""
+def save_annotations(user_query: UserQuery, annotations: list[URLCitation], csv_file: Path):
+    """Save URL annotations to database and CSV file"""
+    
+    # Convert URLCitation to Annotation domain models
+    annotation_models = []
+    for ann in annotations:
+        annotation_model = Annotation.create_new(
+            query_id=user_query.id,
+            url=ann.url,
+            start_index=ann.start_index,
+            end_index=ann.end_index,
+            title=ann.title,
+            recommendation_ranks=ann.recommendation_ranks if hasattr(ann, 'recommendation_ranks') else []
+        )
+        annotation_models.append(annotation_model)
+    
+    # Save to database
+    db_repo = PostgreSQLAnnotationRepository()
+    try:
+        db_repo.save_annotations(annotation_models)
+    finally:
+        db_repo.close()
+    
+    # Save to CSV using the CSV writer (which expects original URLCitation objects)
     csv_writer = AnnotationsCSVWriter(csv_file)
     csv_writer.write_annotations(user_query.id, annotations)
 
@@ -285,8 +329,8 @@ def main():
     # Save to CSV
     save_query(user_query, web_search_tool_config, response, queries_csv)
     save_recommendations(user_query, product_recommendations.recommendations, recommendations_csv)
-    save_sources_to_csv(user_query, sources, sources_csv)
-    save_annotations_to_csv(user_query, annotations, annotations_csv)
+    save_sources(user_query, sources, sources_csv)
+    save_annotations(user_query, annotations, annotations_csv)
     
     # Call the function to do the printing
     print_results(user_query, response, product_recommendations, sources, annotations)
