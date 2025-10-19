@@ -232,15 +232,22 @@ class PromptsCSVWriter:
                 writer.writeheader()
 
     def write_prompts(self, prompts: list) -> None:
-        """Write prompts to CSV file."""
+        """Write prompts to CSV file using Prompt model's to_csv_dict method."""
+        from db.models import Prompt
+        
         self.ensure_headers()
         
         with open(self.csv_file_path, 'a', newline='', encoding='utf-8') as csvfile:
             writer = csv.DictWriter(csvfile, fieldnames=self.CSV_FIELDNAMES)
             for prompt in prompts:
-                row_data = {
-                    'id': prompt.id,
-                    'attribute': prompt.attribute,
-                    'prompt': prompt.prompt
-                }
+                # Handle both Prompt domain model and legacy format
+                if isinstance(prompt, Prompt):
+                    row_data = prompt.to_csv_dict()
+                else:
+                    # Legacy support for PromptOutput objects
+                    row_data = {
+                        'id': prompt.id if hasattr(prompt, 'id') else prompt.prompt_id,
+                        'attribute': prompt.attribute,
+                        'prompt': prompt.prompt
+                    }
                 writer.writerow(row_data)

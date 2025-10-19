@@ -202,3 +202,59 @@ class SourceRepository(ABC):
             List of source data dictionaries
         """
         pass
+
+
+class PromptRepository(ABC):
+    """Abstract repository for prompt operations."""
+
+    @abstractmethod
+    def save_prompt(self, prompt: 'Prompt') -> str:
+        """
+        Save a prompt record to the database.
+        
+        Args:
+            prompt: Prompt model instance
+            
+        Returns:
+            The ID of the saved prompt
+        """
+        pass
+
+    @abstractmethod
+    def save_prompts(self, prompts: list['Prompt']) -> list[str]:
+        """
+        Save multiple prompt records to the database.
+        
+        Args:
+            prompts: List of Prompt model instances
+            
+        Returns:
+            List of IDs of the saved prompts
+        """
+        pass
+
+    @abstractmethod
+    def get_prompt_by_id(self, prompt_id: str) -> dict[str, Any] | None:
+        """
+        Retrieve a prompt by its ID.
+        
+        Args:
+            prompt_id: The unique identifier for the prompt
+            
+        Returns:
+            Prompt data dictionary or None if not found
+        """
+        pass
+
+    @abstractmethod
+    def get_prompts_by_attribute(self, attribute: str) -> list[dict[str, Any]]:
+        """
+        Retrieve all prompts for a given attribute.
+        
+        Args:
+            attribute: The product attribute to filter by
+            
+        Returns:
+            List of prompt data dictionaries
+        """
+        pass

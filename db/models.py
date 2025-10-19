@@ -611,3 +611,69 @@ class Source(BaseModel):
         }
         
         return csv_data
+
+
+class Prompt(BaseModel):
+    """
+    Primary domain model for generated prompts.
+    
+    This model represents a single consumer-friendly prompt generated from a product attribute.
+    """
+    
+    prompt_id: str = Field(..., description="Unique identifier for the prompt")
+    attribute: str = Field(..., description="Product attribute this prompt is for", min_length=1, max_length=500)
+    prompt: str = Field(..., description="Generated consumer-friendly prompt", min_length=1)
+    created_at: datetime = Field(default_factory=datetime.now, description="When the prompt was created")
+    updated_at: datetime = Field(default_factory=datetime.now, description="When the prompt was last updated")
+    
+    @field_validator('prompt_id')
+    @classmethod
+    def validate_prompt_id(cls, v: str) -> str:
+        """Validate prompt_id is a valid UUID."""
+        try:
+            uuid.UUID(v)
+        except ValueError:
+            raise ValueError(f"prompt_id must be a valid UUID, got: {v}")
+        return v
+    
+    @classmethod
+    def create_new(
+        cls,
+        attribute: str,
+        prompt: str,
+        prompt_id: str | None = None,
+        **kwargs
+    ) -> 'Prompt':
+        """
+        Factory method to create a new Prompt with proper defaults.
+        
+        Args:
+            attribute: Product attribute this prompt is for
+            prompt: Generated consumer-friendly prompt
+            prompt_id: Optional UUID string, generates new one if not provided
+            **kwargs: Additional fields for the prompt
+        
+        Returns:
+            Validated Prompt instance
+        """
+        return cls(
+            prompt_id=prompt_id or str(uuid.uuid4()),
+            attribute=attribute,
+            prompt=prompt,
+            **kwargs
+        )
+    
+    def to_db_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for database insertion."""
+        return self.model_dump()
+    
+    def to_csv_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for CSV writing."""
+        # Build CSV dict with specific fields (renamed from prompt_id to id for CSV)
+        csv_data = {
+            'id': self.prompt_id,
+            'attribute': self.attribute,
+            'prompt': self.prompt
+        }
+        
+        return csv_data

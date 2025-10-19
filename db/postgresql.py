@@ -10,9 +10,9 @@ import psycopg2
 import psycopg2.extras
 from psycopg2 import sql
 
-from .interfaces import (AnnotationRepository, QueryRepository,
+from .interfaces import (AnnotationRepository, PromptRepository, QueryRepository,
                          RecommendationRepository, SourceRepository)
-from .models import ACPQuery, Annotation, Recommendation, Source
+from .models import ACPQuery, Annotation, Prompt, Recommendation, Source
 
 logger = logging.getLogger(__name__)
 
@@ -353,5 +353,86 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
         conn = self._get_connection()
         with conn.cursor() as cursor:
             cursor.execute(select_query, (query_id,))
+            results = cursor.fetchall()
+            return [dict(result) for result in results]
+
+
+class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
+    """PostgreSQL implementation for saving prompts."""
+
+    def save_prompt(self, prompt: Prompt) -> str:
+        """Save a single prompt record to PostgreSQL."""
+        insert_query = sql.SQL("""
+            INSERT INTO prompts (
+                prompt_id, attribute, prompt,
+                created_at, updated_at
+            ) VALUES (
+                %(prompt_id)s, %(attribute)s, %(prompt)s,
+                %(created_at)s, %(updated_at)s
+            )
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(insert_query, prompt.to_db_dict())
+                conn.commit()
+                logger.info(f"Saved prompt with ID: {prompt.prompt_id}")
+                return prompt.prompt_id
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to save prompt: {e}")
+            raise
+
+    def save_prompts(self, prompts: list[Prompt]) -> list[str]:
+        """Save multiple prompt records to PostgreSQL."""
+        if not prompts:
+            return []
+
+        insert_query = sql.SQL("""
+            INSERT INTO prompts (
+                prompt_id, attribute, prompt,
+                created_at, updated_at
+            ) VALUES (
+                %(prompt_id)s, %(attribute)s, %(prompt)s,
+                %(created_at)s, %(updated_at)s
+            )
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                prompt_data = [prmt.to_db_dict() for prmt in prompts]
+                cursor.executemany(insert_query, prompt_data)
+                conn.commit()
+                prompt_ids = [prmt.prompt_id for prmt in prompts]
+                logger.info(f"Saved {len(prompts)} prompts")
+                return prompt_ids
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to save prompts: {e}")
+            raise
+
+    def get_prompt_by_id(self, prompt_id: str) -> dict[str, Any] | None:
+        """Retrieve a prompt by its ID."""
+        select_query = sql.SQL("SELECT * FROM prompts WHERE prompt_id = %s")
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (prompt_id,))
+            result = cursor.fetchone()
+            return dict(result) if result else None
+
+    def get_prompts_by_attribute(self, attribute: str) -> list[dict[str, Any]]:
+        """Retrieve all prompts for a given attribute."""
+        select_query = sql.SQL("""
+            SELECT * FROM prompts 
+            WHERE attribute = %s 
+            ORDER BY created_at DESC
+        """)
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (attribute,))
             results = cursor.fetchall()
             return [dict(result) for result in results]

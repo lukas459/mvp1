@@ -11,7 +11,6 @@ import argparse
 import csv
 import os
 import sys
-import uuid
 from pathlib import Path
 
 import openai
@@ -19,6 +18,8 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 
 from csv_writer import PromptsCSVWriter
+from db.models import Prompt
+from db.postgresql import PostgreSQLPromptRepository
 from prompts import (
     PRODUCT_ATTRIBUTE_SYSTEM_PROMPT,
     PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE,
@@ -32,21 +33,6 @@ class PromptGeneration(BaseModel):
 class AttributeInput(BaseModel):
     attribute: str
     reasoning: str
-
-
-class PromptOutput(BaseModel):
-    id: str
-    attribute: str
-    prompt: str
-
-    @classmethod
-    def create(cls, attribute: str, prompt: str) -> 'PromptOutput':
-        """Create a new PromptOutput instance with generated ID"""
-        return cls(
-            id=str(uuid.uuid4()),
-            attribute=attribute,
-            prompt=prompt
-        )
 
 
 def read_attributes_csv(csv_file: Path) -> list[AttributeInput]:
@@ -98,8 +84,17 @@ def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: Attri
     return response.output_parsed.prompts
 
 
-def save_prompts_to_csv(prompts: list[PromptOutput], csv_file: Path):
-    """Save generated prompts to CSV file"""
+def save_prompts(prompts: list[Prompt], csv_file: Path):
+    """Save generated prompts to database and CSV file"""
+    
+    # Save to database
+    db_repo = PostgreSQLPromptRepository()
+    try:
+        db_repo.save_prompts(prompts)
+    finally:
+        db_repo.close()
+    
+    # Save to CSV using the CSV writer
     csv_writer = PromptsCSVWriter(csv_file)
     csv_writer.write_prompts(prompts)
 
@@ -167,17 +162,21 @@ def main():
             generated_prompts = generate_prompts_for_attribute(client, attr, args.product_category, args.num_prompts)
 
             for prompt_text in generated_prompts:
-                prompt_output = PromptOutput.create(attr.attribute, prompt_text)
-                all_prompts.append(prompt_output)
+                # Use Prompt model instead of PromptOutput
+                prompt_model = Prompt.create_new(
+                    attribute=attr.attribute,
+                    prompt=prompt_text
+                )
+                all_prompts.append(prompt_model)
                 print(f"  Generated prompt: {prompt_text[:100]}")
 
         except Exception as e:
             print(f"  Error generating prompts for '{attr.attribute}': {e}")
             continue
 
-    # Save all prompts to output CSV
-    print(f"\nSaving {len(all_prompts)} prompts to {output_csv}")
-    save_prompts_to_csv(all_prompts, output_csv)
+    # Save all prompts to database and CSV
+    print(f"\nSaving {len(all_prompts)} prompts to database and {output_csv}")
+    save_prompts(all_prompts, output_csv)
 
     print("\nPrompt generation completed successfully!")
     print(f"Output saved to: {output_csv}")

@@ -87,3 +87,17 @@ CREATE TABLE IF NOT EXISTS sources (
 CREATE INDEX IF NOT EXISTS idx_sources_query_id ON sources(query_id);
 CREATE INDEX IF NOT EXISTS idx_sources_position ON sources(source_position);
 CREATE INDEX IF NOT EXISTS idx_sources_url ON sources(url);
+
+-- Create prompts table for generated consumer-friendly prompts
+CREATE TABLE IF NOT EXISTS prompts (
+    prompt_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    attribute VARCHAR(500) NOT NULL,
+    prompt TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Create indexes for prompts table
+CREATE INDEX IF NOT EXISTS idx_prompts_attribute ON prompts(attribute);
+CREATE INDEX IF NOT EXISTS idx_prompts_attribute_text ON prompts USING GIN (to_tsvector('english', attribute));
+CREATE INDEX IF NOT EXISTS idx_prompts_prompt_text ON prompts USING GIN (to_tsvector('english', prompt));
