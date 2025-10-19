@@ -128,6 +128,16 @@ PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE = (
     "Why shoppers care: {reasoning}\n"
 )
 
+# Shopper Assistant System Prompt
+SHOPPER_ASSISTANT_SYSTEM_PROMPT = (
+    "You are a helpful assistant that helps choose {product_category} based on customer needs. "
+    "Search the web for current {product_category} information to find the best options that match the user's specific requirements. "
+    "Focus on finding {product_category} that will help solve their particular challenges and provide resolution. "
+    "As you provide the reason, ensure to annotate the quotes and provide the citations. "
+    "Look for recent models with good reviews. "
+    "Provide exactly 5 ranked recommendations that best address the user's needs."
+)
+
 # Export all prompts for easy access
 SEARCH_QUERY_PROMPT = JobAnalysisPrompts.search_query_generation()
 PAIN_POINTS_PROMPT = JobAnalysisPrompts.pain_points_analysis()

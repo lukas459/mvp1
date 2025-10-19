@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-ACP Test - Running Shoes Recommendation with OpenAI SDK
-- Take user query: "running shoes for knee problems"
+ACP Test - Product Recommendation with OpenAI SDK
+- Take product category and user query
 - Use OpenAI API with web search to find the best recommendations
 - Save the recommendations, sources and citations
 - Extract web search sources from response.output web_search_call items
 - Extract URL citations from response.output message content annotations
 """
 
+import argparse
 import os
 import sys
 import csv
@@ -23,16 +24,17 @@ import openai
 from db.models import ACPQuery
 from db.csv_writer import ACPQueryCSVWriter
 from db.postgresql import PostgreSQLQueryRepository
+from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
 
-class ShoeRecommendation(BaseModel):
+class ProductRecommendation(BaseModel):
     rank: int
     product_model: str
     product_brand: str
     product_link: str
     reason: str
 
-class ShoeRecommendations(BaseModel):
-    recommendations: List[ShoeRecommendation]
+class ProductRecommendations(BaseModel):
+    recommendations: List[ProductRecommendation]
 
 class URLCitation(BaseModel):
     end_index: int
@@ -60,7 +62,7 @@ def remove_query_params(url: str) -> str:
     parsed_url = urlparse(url)
     return f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"
 
-def get_recommendation_ranks_by_url_match(annotation_url: str, recommendations: List[ShoeRecommendation]) -> List[int]:
+def get_recommendation_ranks_by_url_match(annotation_url: str, recommendations: List[ProductRecommendation]) -> List[int]:
     """
     Determine which recommendation ranks an annotation belongs to by matching URLs.
     Extracts URLs from the reason field (markdown format) and compares with annotation URL.
@@ -93,7 +95,7 @@ def extract_sources(response) -> List[str]:
                         
     return sources
 
-def extract_annotations(response, recommendations: List[ShoeRecommendation]) -> List[URLCitation]:
+def extract_annotations(response, recommendations: List[ProductRecommendation]) -> List[URLCitation]:
     annotations = []
     
     for output_item in response.output:
@@ -129,7 +131,7 @@ def save_query(user_query: UserQuery, web_search_tool_config: dict, response, cs
     csv_writer = ACPQueryCSVWriter(csv_file)
     csv_writer.write_query(acp_query)
     
-    # Save to database (with silent fallback)
+    # Save to DB
     try:
         db_repository = PostgreSQLQueryRepository()
         db_repository.save_query(acp_query)
@@ -162,8 +164,8 @@ def save_sources_to_csv(user_query: UserQuery, sources: List[str], csv_file: Pat
             
             writer.writerow(row_data)
 
-def save_recommendations_to_csv(user_query: UserQuery, recommendations: List[ShoeRecommendation], csv_file: Path):
-    """Save shoe recommendations to CSV file"""
+def save_recommendations_to_csv(user_query: UserQuery, recommendations: List[ProductRecommendation], csv_file: Path):
+    """Save product recommendations to CSV file"""
     
     # Write to CSV
     with open(csv_file, 'a', newline='', encoding='utf-8') as csvfile:
@@ -211,15 +213,21 @@ def save_annotations_to_csv(user_query: UserQuery, annotations: List[URLCitation
             writer.writerow(row_data)
 
 def main():
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description="Generate product recommendations using OpenAI with web search")
+    parser.add_argument(
+        "product_category",
+        help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
+    )
+    parser.add_argument(
+        "query",
+        help="User query for the product recommendation"
+    )
+    args = parser.parse_args()
+    
     load_dotenv()
     
-    # Get user query from command line argument
-    if len(sys.argv) < 2:
-        print("Usage: uv run acp-test-openai.py '<your query>'")
-        print("Example: uv run acp-test-openai.py 'running shoes for knee problems'")
-        sys.exit(1)
-    
-    user_query = UserQuery.create(sys.argv[1])
+    user_query = UserQuery.create(args.query)
     
     print(f"Query ID: {user_query.id}")
     print(f"Query: {user_query.query}")
@@ -255,15 +263,6 @@ def main():
 
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
     
-    system_prompt = (
-        "You are a helpful assistant that helps choose running shoes based on customer needs. "
-        "Search the web for current running shoe information to find the best options that match the user's specific requirements. "
-        "Focus on finding shoes that will help solve their particular running challenges and provide resolution. "
-        "As you provide the reason, ensure to annotate the quotes and provide the citations. "
-        "Look for recent models with good reviews. "
-        "Provide exactly 5 ranked recommendations that best address the user's needs."
-    )
-    
     # Web search tool configuration
     web_search_tool_config = {
         "type": "web_search",
@@ -283,14 +282,14 @@ def main():
         input=[
             {
                 "role": "system",
-                "content": system_prompt
+                "content": SHOPPER_ASSISTANT_SYSTEM_PROMPT.format(product_category=args.product_category)
             },
             {
                 "role": "user",
                 "content": user_query.query
             }
         ],
-        text_format=ShoeRecommendations,
+        text_format=ProductRecommendations,
         include=["web_search_call.action.sources"],
         store=False, # do not store the state of the conversations in openai
         temperature=0.7,
@@ -304,12 +303,12 @@ def main():
     
     save_query(user_query, web_search_tool_config, response, queries_csv)
     
-    shoe_recommendations = response.output_parsed
+    product_recommendations = response.output_parsed
     
     # Save recommendations to CSV
-    save_recommendations_to_csv(user_query, shoe_recommendations.recommendations, recommendations_csv)
+    save_recommendations_to_csv(user_query, product_recommendations.recommendations, recommendations_csv)
     
-    for rec in shoe_recommendations.recommendations: # type: ignore
+    for rec in product_recommendations.recommendations: # type: ignore
         print(f"\n{rec.rank}. {rec.product_model}")
         print(f"   Brand: {rec.product_brand}")
         print(f"   Reason: {rec.reason}")
@@ -329,7 +328,7 @@ def main():
     print("📖 Web Search Annotations")
     print("=" * 70)
     
-    annotations = extract_annotations(response, shoe_recommendations.recommendations)
+    annotations = extract_annotations(response, product_recommendations.recommendations)
     save_annotations_to_csv(user_query, annotations, annotations_csv)
     
     for i, annotation in enumerate(annotations, 1):
