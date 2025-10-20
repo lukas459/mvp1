@@ -771,6 +771,539 @@
       ],
       "title": "Most Annotated URLs",
       "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "PCC52D03280B7034C"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "vis": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- Debug query to check actual rank distribution\nSELECT \n  'Rank ' || COALESCE(rank, 0)::text as rank_label,\n  COALESCE(rank, 0) as rank_number,\n  COUNT(*) as recommendation_count,\n  COUNT(DISTINCT query_id) as unique_queries,\n  COUNT(DISTINCT product_brand) as unique_brands\nFROM recommendations \nWHERE rank IS NOT NULL\nGROUP BY rank\nORDER BY rank;",
+          "refId": "A"
+        }
+      ],
+      "title": "Recommendation Rank Distribution (Debug)",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "PCC52D03280B7034C"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "options": {
+                "from": 0,
+                "result": {
+                  "text": "Low Diversity"
+                },
+                "to": 0.3
+              },
+              "type": "range"
+            },
+            {
+              "options": {
+                "from": 0.3,
+                "result": {
+                  "text": "Medium Diversity"
+                },
+                "to": 0.7
+              },
+              "type": "range"
+            },
+            {
+              "options": {
+                "from": 0.7,
+                "result": {
+                  "text": "High Diversity"
+                },
+                "to": 1
+              },
+              "type": "range"
+            }
+          ],
+          "max": 1,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.3
+              },
+              {
+                "color": "green",
+                "value": 0.7
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "id": 12,
+      "options": {
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "pluginVersion": "12.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT \n  CASE \n    WHEN COUNT(*) = 0 THEN 0\n    ELSE COUNT(DISTINCT product_brand)::float / COUNT(*)::float\n  END as brand_diversity_ratio\nFROM recommendations;",
+          "refId": "A"
+        }
+      ],
+      "title": "Brand Diversity Index",
+      "type": "gauge"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "PCC52D03280B7034C"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "domain"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "impact_level"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "High Impact": {
+                        "color": "green",
+                        "index": 0
+                      }
+                    },
+                    "type": "value"
+                  },
+                  {
+                    "options": {
+                      "Medium Impact": {
+                        "color": "yellow",
+                        "index": 1
+                      }
+                    },
+                    "type": "value"
+                  },
+                  {
+                    "options": {
+                      "Low Impact": {
+                        "color": "red",
+                        "index": 2
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 30
+      },
+      "id": 13,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "12.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH domain_sources AS (\n  SELECT \n    CASE \n      WHEN url ~ '^https?://([^/]+)' THEN \n        substring(url from '^https?://([^/]+)')\n      ELSE 'Unknown'\n    END as domain,\n    s.query_id,\n    s.url\n  FROM sources s\n),\ndomain_stats AS (\n  SELECT \n    ds.domain,\n    COUNT(*) as citation_count,\n    COUNT(DISTINCT ds.query_id) as unique_queries,\n    AVG(\n      CASE \n        WHEN r.rank IS NOT NULL THEN r.rank::numeric\n        ELSE NULL\n      END\n    ) as avg_recommendation_rank,\n    COUNT(DISTINCT r.recommendation_id) as influenced_recommendations\n  FROM domain_sources ds\n  LEFT JOIN recommendations r ON r.query_id = ds.query_id\n  GROUP BY ds.domain\n)\nSELECT \n  domain,\n  citation_count,\n  unique_queries,\n  ROUND(COALESCE(avg_recommendation_rank, 0)::numeric, 2) as avg_rank_impact,\n  influenced_recommendations,\n  CASE \n    WHEN avg_recommendation_rank <= 2 THEN 'High Impact'\n    WHEN avg_recommendation_rank <= 3.5 THEN 'Medium Impact'\n    ELSE 'Low Impact'\n  END as impact_level\nFROM domain_stats\nORDER BY citation_count DESC\nLIMIT 15;",
+          "refId": "A"
+        }
+      ],
+      "title": "Source Domain Analysis",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "PCC52D03280B7034C"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "query1"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "query2"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "similarity_score"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 30
+      },
+      "id": 14,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "12.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH query_pairs AS (\n  SELECT \n    q1.user_query as query1,\n    q2.user_query as query2,\n    q1.query_id as query_id1,\n    q2.query_id as query_id2,\n    similarity(q1.user_query, q2.user_query) as similarity_score\n  FROM queries q1\n  CROSS JOIN queries q2\n  WHERE q1.query_id != q2.query_id\n    AND similarity(q1.user_query, q2.user_query) > 0.3\n)\nSELECT \n  LEFT(query1, 50) || '...' as query1,\n  LEFT(query2, 50) || '...' as query2,\n  ROUND(similarity_score::numeric, 3) as similarity_score,\n  (\n    SELECT COUNT(*) \n    FROM recommendations r1 \n    WHERE r1.query_id = query_id1\n  ) as query1_recommendations,\n  (\n    SELECT COUNT(*) \n    FROM recommendations r2 \n    WHERE r2.query_id = query_id2\n  ) as query2_recommendations\nFROM query_pairs\nORDER BY similarity_score DESC\nLIMIT 10;",
+          "refId": "A"
+        }
+      ],
+      "title": "Query Similarity Analysis",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "PCC52D03280B7034C"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Number of Annotations",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "vis": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      },
+      "id": 15,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH recommendation_annotations AS (\n  SELECT \n    r.rank,\n    r.query_id,\n    r.recommendation_id,\n    COALESCE(\n      (\n        SELECT COUNT(*)\n        FROM annotations a\n        WHERE a.query_id = r.query_id\n          AND r.rank = ANY(a.recommendation_ranks)\n      ), 0\n    ) as annotation_count\n  FROM recommendations r\n)\nSELECT \n  rank,\n  AVG(annotation_count::numeric) as avg_annotations,\n  MIN(annotation_count) as min_annotations,\n  MAX(annotation_count) as max_annotations,\n  PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY annotation_count) as median_annotations\nFROM recommendation_annotations\nGROUP BY rank\nORDER BY rank;",
+          "refId": "A"
+        }
+      ],
+      "title": "Annotation Density by Recommendation Rank",
+      "type": "timeseries"
     }
   ],
   "preload": false,
