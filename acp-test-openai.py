@@ -3,9 +3,10 @@
 ACP Test - Product Recommendation with OpenAI SDK
 - Take product category and user query
 - Use OpenAI API with web search to find the best recommendations
-- Save the recommendations, sources and citations
+- Save the recommendations, sources and citations to database only
 - Extract web search sources from response.output web_search_call items
 - Extract URL citations from response.output message content annotations
+- CSV export available via make export-csv
 """
 
 import argparse
@@ -20,9 +21,6 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-from csv_writer import (ACPQueryCSVWriter, AnnotationsCSVWriter,
-                        RecommendationCSVWriter, SourcesCSVWriter,
-                        setup_csv_files)
 from db.models import ACPQuery, Annotation, Recommendation, Source
 from db.postgresql import (PostgreSQLAnnotationRepository,
                            PostgreSQLQueryRepository,
@@ -122,8 +120,8 @@ def extract_annotations(response, recommendations: list[ProductRecommendation]) 
 
     return annotations
 
-def save_query(user_query: UserQuery, web_search_tool_config: dict, response, csv_file: Path):
-    """Create and save query to both CSV and database."""
+def save_query(user_query: UserQuery, web_search_tool_config: dict, response):
+    """Create and save query to database."""
     acp_query = ACPQuery.from_openai_response(
         user_query=user_query.query,
         web_search_config=web_search_tool_config,
@@ -131,10 +129,6 @@ def save_query(user_query: UserQuery, web_search_tool_config: dict, response, cs
         query_id=user_query.id,
         timestamp=user_query.timestamp
     )
-
-    # Save to CSV
-    csv_writer = ACPQueryCSVWriter(csv_file)
-    csv_writer.write_query(acp_query)
 
     # Save to DB
     try:
@@ -144,8 +138,8 @@ def save_query(user_query: UserQuery, web_search_tool_config: dict, response, cs
     except Exception:
         pass
 
-def save_sources(user_query: UserQuery, sources: list[str], csv_file: Path):
-    """Save web search sources to database and CSV file"""
+def save_sources(user_query: UserQuery, sources: list[str]):
+    """Save web search sources to database"""
     
     # Convert source URLs to Source domain models
     source_models = []
@@ -163,13 +157,9 @@ def save_sources(user_query: UserQuery, sources: list[str], csv_file: Path):
         db_repo.save_sources(source_models)
     finally:
         db_repo.close()
-    
-    # Save to CSV using the CSV writer (which expects original string URLs)
-    csv_writer = SourcesCSVWriter(csv_file)
-    csv_writer.write_sources(user_query.id, sources)
 
-def save_recommendations(user_query: UserQuery, recommendations: list[ProductRecommendation], csv_file: Path):
-    """Save product recommendations to database and CSV file"""
+def save_recommendations(user_query: UserQuery, recommendations: list[ProductRecommendation]):
+    """Save product recommendations to database"""
     
     # Convert ProductRecommendation to Recommendation domain models
     recommendation_models = []
@@ -190,13 +180,9 @@ def save_recommendations(user_query: UserQuery, recommendations: list[ProductRec
         db_repo.save_recommendations(recommendation_models)
     finally:
         db_repo.close()
-    
-    # Save to CSV using the new CSV writer
-    csv_writer = RecommendationCSVWriter(csv_file)
-    csv_writer.write_recommendations(recommendation_models)
 
-def save_annotations(user_query: UserQuery, annotations: list[URLCitation], csv_file: Path):
-    """Save URL annotations to database and CSV file"""
+def save_annotations(user_query: UserQuery, annotations: list[URLCitation]):
+    """Save URL annotations to database"""
     
     # Convert URLCitation to Annotation domain models
     annotation_models = []
@@ -217,10 +203,6 @@ def save_annotations(user_query: UserQuery, annotations: list[URLCitation], csv_
         db_repo.save_annotations(annotation_models)
     finally:
         db_repo.close()
-    
-    # Save to CSV using the CSV writer (which expects original URLCitation objects)
-    csv_writer = AnnotationsCSVWriter(csv_file)
-    csv_writer.write_annotations(user_query.id, annotations)
 
 
 def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple:
@@ -325,15 +307,11 @@ def process_single_query(product_category: str, query: str) -> None:
     sources = extract_sources(response)
     annotations = extract_annotations(response, product_recommendations.recommendations)
     
-    # Build the CSV paths
-    output_dir = Path("./tmp/output")
-    queries_csv, sources_csv, recommendations_csv, annotations_csv = setup_csv_files(output_dir)
-    
-    # Save to CSV and database
-    save_query(user_query, web_search_tool_config, response, queries_csv)
-    save_recommendations(user_query, product_recommendations.recommendations, recommendations_csv)
-    save_sources(user_query, sources, sources_csv)
-    save_annotations(user_query, annotations, annotations_csv)
+    # Save to database
+    save_query(user_query, web_search_tool_config, response)
+    save_recommendations(user_query, product_recommendations.recommendations)
+    save_sources(user_query, sources)
+    save_annotations(user_query, annotations)
     
     # Print results
     print_results(user_query, response, product_recommendations, sources, annotations)

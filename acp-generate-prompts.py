@@ -3,7 +3,7 @@
 Generate Consumer Prompts - Generate consumer-friendly prompts from product attribute CSV input
 - Read CSV input from ./tmp/input/attributes.csv with fields: attribute, reasoning
 - Use OpenAI GPT-4o (without web search) to generate consumer-friendly prompts for each product attribute
-- Output CSV to ./tmp/output/prompts.csv with fields: id, attribute, prompt
+- Save to database only (CSV export available via make export-csv)
 - Configurable number of prompts per attribute (default: 2)
 """
 
@@ -17,7 +17,6 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-from csv_writer import PromptsCSVWriter
 from db.models import Prompt
 from db.postgresql import PostgreSQLPromptRepository
 from prompts import (
@@ -84,8 +83,8 @@ def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: Attri
     return response.output_parsed.prompts
 
 
-def save_prompts(prompts: list[Prompt], csv_file: Path):
-    """Save generated prompts to database and CSV file"""
+def save_prompts(prompts: list[Prompt]):
+    """Save generated prompts to database"""
     
     # Save to database
     db_repo = PostgreSQLPromptRepository()
@@ -93,10 +92,6 @@ def save_prompts(prompts: list[Prompt], csv_file: Path):
         db_repo.save_prompts(prompts)
     finally:
         db_repo.close()
-    
-    # Save to CSV using the CSV writer
-    csv_writer = PromptsCSVWriter(csv_file)
-    csv_writer.write_prompts(prompts)
 
 
 def main():
@@ -118,12 +113,6 @@ def main():
         default="./tmp/input/attributes.csv",
         help="Path to the attributes CSV file (default: ./tmp/input/attributes.csv)"
     )
-    parser.add_argument(
-        "--output-file",
-        type=str,
-        default="./tmp/output/prompts.csv",
-        help="Path to the output prompts CSV file (default: ./tmp/output/prompts.csv)"
-    )
     args = parser.parse_args()
 
     load_dotenv()
@@ -132,17 +121,13 @@ def main():
 
     # Setup paths
     input_csv = Path(args.attributes_file)
-    output_csv = Path(args.output_file)
 
     # Validate input file exists
     if not input_csv.exists():
         print(f"Error: Input file {input_csv} does not exist")
         print("Please create the input file with columns: attribute, reasoning")
-        print("Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --output-file ./my-prompts.csv --num-prompts 3")
+        print("Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --num-prompts 3")
         sys.exit(1)
-
-    # Create output directory
-    output_csv.parent.mkdir(parents=True, exist_ok=True)
 
     # Initialize OpenAI client
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
@@ -174,12 +159,9 @@ def main():
             print(f"  Error generating prompts for '{attr.attribute}': {e}")
             continue
 
-    # Save all prompts to database and CSV
-    print(f"\nSaving {len(all_prompts)} prompts to database and {output_csv}")
-    save_prompts(all_prompts, output_csv)
-
-    print("\nPrompt generation completed successfully!")
-    print(f"Output saved to: {output_csv}")
+    # Save all prompts to database
+    print(f"\nSaving {len(all_prompts)} prompts to database")
+    save_prompts(all_prompts)
 
 
 if __name__ == "__main__":
