@@ -26,11 +26,11 @@ class PostgreSQLBase:
 
     def _build_connection_string(self) -> str:
         """Build connection string from environment variables."""
-        host = os.getenv('POSTGRES_HOST', 'localhost')
-        port = os.getenv('POSTGRES_PORT', '5432')
-        database = os.getenv('POSTGRES_DB', 'data_ai_pipelines')
-        user = os.getenv('POSTGRES_USER', 'postgres')
-        password = os.getenv('POSTGRES_PASSWORD', 'postgres')
+        host = os.getenv('POSTGRES_HOST')
+        port = os.getenv('POSTGRES_PORT')
+        database = os.getenv('POSTGRES_DB')
+        user = os.getenv('POSTGRES_USER')
+        password = os.getenv('POSTGRES_PASSWORD')
 
         return f"postgresql://{user}:{password}@{host}:{port}/{database}"
 
