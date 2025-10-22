@@ -1304,6 +1304,110 @@
       ],
       "title": "Annotation Density by Recommendation Rank",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "PCC52D03280B7034C"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "domain"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 250
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "annotation_frequency"
+            },
+            "properties": [
+              {
+                "id": "custom.displayMode",
+                "value": "gradient-gauge"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 46
+      },
+      "id": 16,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "12.2.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH annotation_domains AS (\n  SELECT \n    CASE \n      WHEN url ~ '^https?://([^/]+)' THEN \n        substring(url from '^https?://([^/]+)')\n      ELSE 'Unknown'\n    END as domain,\n    query_id,\n    title,\n    url,\n    recommendation_ranks\n  FROM annotations\n),\ndomain_annotation_stats AS (\n  SELECT \n    ad.domain,\n    COUNT(*) as annotation_count,\n    COUNT(DISTINCT ad.query_id) as unique_queries_cited,\n    COUNT(DISTINCT ad.url) as unique_urls,\n    AVG(array_length(ad.recommendation_ranks, 1)) as avg_rank_associations,\n    STRING_AGG(DISTINCT ad.title, ' | ') as sample_titles\n  FROM annotation_domains ad\n  GROUP BY ad.domain\n)\nSELECT \n  domain,\n  annotation_count,\n  unique_queries_cited,\n  unique_urls,\n  ROUND(COALESCE(avg_rank_associations, 0)::numeric, 1) as avg_rank_associations,\n  ROUND(\n    (annotation_count::float / (\n      SELECT COUNT(*) FROM annotations\n    ) * 100)::numeric, 2\n  ) as annotation_frequency,\n  LEFT(sample_titles, 100) || CASE WHEN LENGTH(sample_titles) > 100 THEN '...' ELSE '' END as sample_titles\nFROM domain_annotation_stats\nORDER BY annotation_count DESC\nLIMIT 15;",
+          "refId": "A"
+        }
+      ],
+      "title": "Most Annotated Domains",
+      "type": "table"
     }
   ],
   "preload": false,
@@ -1323,7 +1427,7 @@
   },
   "timepicker": {},
   "timezone": "",
-  "title": "AI Pipeline Overview",
+  "title": "[GEO] All Brands overview",
   "uid": "ai-pipeline-overview",
   "version": 3
 }
