@@ -5,7 +5,7 @@ erDiagram
     queries {
         UUID query_id PK
         BIGINT timestamp
-        TEXT user_query
+        UUID prompt_id FK
         VARCHAR openai_websearch_tool_user_location_city
         VARCHAR openai_websearch_tool_user_location_country
         VARCHAR openai_websearch_tool_user_location_region
@@ -66,15 +66,16 @@ erDiagram
     queries ||--o{ recommendations : "has many"
     queries ||--o{ annotations : "has many"
     queries ||--o{ sources : "has many"
+    prompts ||--o{ queries : "referenced by"
 ```
 
 ## Key Relationships
 
 - **queries** is the main table that stores OpenAI query information
+- **prompts** contains consumer-friendly prompts that queries reference via prompt_id (1:many)
 - **recommendations** stores product recommendations linked to queries (1:many)
 - **annotations** stores URL citations from the AI response linked to queries (1:many)
 - **sources** stores web search sources used for each query (1:many)
-- **prompts** is a standalone table for generated consumer-friendly prompts
 
 ## Foreign Key Constraints
 

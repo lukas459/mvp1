@@ -263,74 +263,6 @@
           "color": {
             "mode": "thresholds"
           },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 0
-      },
-      "id": 4,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "percentChangeColorMode": "standard",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "showPercentChange": false,
-        "textMode": "auto",
-        "wideLayout": true
-      },
-      "pluginVersion": "12.2.0",
-      "targets": [
-        {
-          "datasource": {
-            "type": "postgres",
-            "uid": "postgres"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "WITH brand_annotations AS (\n  SELECT a.recommendation_ranks\n  FROM annotations a\n  JOIN recommendations r ON r.query_id = a.query_id\n  WHERE r.product_brand = '$brand'\n    AND r.rank = ANY(a.recommendation_ranks)\n),\nflattened_ranks AS (\n  SELECT unnest(recommendation_ranks) as rank_value\n  FROM brand_annotations\n)\nSELECT \n  COALESCE(AVG(rank_value::numeric), 0) as avg_cited_rank\nFROM flattened_ranks;",
-          "refId": "A"
-        }
-      ],
-      "title": "Average Rank in Citations",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
           "custom": {
             "align": "auto",
             "cellOptions": {
@@ -387,7 +319,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH brand_queries AS (\n  SELECT q.user_query\n  FROM queries q\n  JOIN recommendations r ON r.query_id = q.query_id\n  WHERE r.product_brand = '$brand'\n),\nword_analysis AS (\n  SELECT \n    unnest(string_to_array(lower(regexp_replace(user_query, '[^a-zA-Z0-9\\s]', '', 'g')), ' ')) as word\n  FROM brand_queries\n  WHERE length(trim(user_query)) > 0\n),\nword_counts AS (\n  SELECT \n    word,\n    COUNT(*) as frequency\n  FROM word_analysis\n  WHERE length(word) > 2  -- Filter out short words\n    AND word NOT IN ('the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'day', 'get', 'has', 'him', 'his', 'how', 'man', 'new', 'now', 'old', 'see', 'two', 'way', 'who', 'boy', 'did', 'its', 'let', 'put', 'say', 'she', 'too', 'use')\n  GROUP BY word\n)\nSELECT \n  word as attribute_keyword,\n  frequency,\n  ROUND((frequency::float / (\n    SELECT SUM(frequency) FROM word_counts\n  ) * 100)::numeric, 2) as percentage\nFROM word_counts\nORDER BY frequency DESC\nLIMIT 15;",
+          "rawSql": "WITH brand_queries AS (\n  SELECT p.prompt\n  FROM queries q\n  JOIN prompts p ON p.prompt_id = q.prompt_id\n  JOIN recommendations r ON r.query_id = q.query_id\n  WHERE r.product_brand = '$brand'\n),\nword_analysis AS (\n  SELECT \n    unnest(string_to_array(lower(regexp_replace(prompt, '[^a-zA-Z0-9\\s]', '', 'g')), ' ')) as word\n  FROM brand_queries\n  WHERE length(trim(prompt)) > 0\n),\nword_counts AS (\n  SELECT \n    word,\n    COUNT(*) as frequency\n  FROM word_analysis\n  WHERE length(word) > 2  -- Filter out short words\n    AND word NOT IN ('the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'day', 'get', 'has', 'him', 'his', 'how', 'man', 'new', 'now', 'old', 'see', 'two', 'way', 'who', 'boy', 'did', 'its', 'let', 'put', 'say', 'she', 'too', 'use')\n  GROUP BY word\n)\nSELECT \n  word as attribute_keyword,\n  frequency,\n  ROUND((frequency::float / (\n    SELECT SUM(frequency) FROM word_counts\n  ) * 100)::numeric, 2) as percentage\nFROM word_counts\nORDER BY frequency DESC\nLIMIT 15;",
           "refId": "A"
         }
       ],
@@ -571,11 +503,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH all_prompts AS (\n  SELECT DISTINCT p.attribute\n  FROM prompts p\n),\nbrand_recommended_attributes AS (\n  SELECT DISTINCT p.attribute, COUNT(*) as recommendation_count\n  FROM prompts p\n  JOIN queries q ON q.user_query ILIKE '%' || split_part(p.attribute, ' ', 1) || '%'\n  JOIN recommendations r ON r.query_id = q.query_id\n  WHERE r.product_brand = '$brand'\n  GROUP BY p.attribute\n)\nSELECT \n  ap.attribute,\n  CASE \n    WHEN bra.attribute IS NOT NULL THEN 'Recommended'\n    ELSE 'Not Recommended'\n  END as recommendation_status,\n  COALESCE(bra.recommendation_count, 0) as recommendation_count\nFROM all_prompts ap\nLEFT JOIN brand_recommended_attributes bra ON bra.attribute = ap.attribute\nORDER BY recommendation_count DESC, ap.attribute;",
+          "rawSql": "WITH all_prompts AS (\n  SELECT DISTINCT p.attribute\n  FROM prompts p\n),\nbrand_recommended_attributes AS (\n  SELECT DISTINCT p.attribute, COUNT(*) as recommendation_count\n  FROM prompts p\n  JOIN queries q ON q.prompt_id = p.prompt_id\n  JOIN recommendations r ON r.query_id = q.query_id\n  WHERE r.product_brand = '$brand'\n  GROUP BY p.attribute\n)\nSELECT \n  ap.attribute,\n  CASE \n    WHEN bra.attribute IS NOT NULL THEN 'Recommended'\n    ELSE 'Not Recommended'\n  END as recommendation_status,\n  COALESCE(bra.recommendation_count, 0) as recommendation_count\nFROM all_prompts ap\nLEFT JOIN brand_recommended_attributes bra ON bra.attribute = ap.attribute\nORDER BY recommendation_count DESC, ap.attribute;",
           "refId": "A"
         }
       ],
-      "title": "Attribute Recommendation Heatmap",
+      "title": "Brand Attribute Recommendation Heatmap",
       "type": "table"
     },
     {
@@ -682,11 +614,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH brand_models AS (\n  SELECT DISTINCT r.product_model\n  FROM recommendations r\n  WHERE r.product_brand = '$brand'\n),\nall_attributes AS (\n  SELECT DISTINCT p.attribute\n  FROM prompts p\n  LIMIT 20  -- Limit to prevent too many combinations\n),\nmodel_attribute_stats AS (\n  SELECT \n    r.product_model,\n    p.attribute,\n    COUNT(*) as recommendation_count\n  FROM recommendations r\n  JOIN queries q ON q.query_id = r.query_id\n  JOIN prompts p ON q.user_query ILIKE '%' || split_part(p.attribute, ' ', 1) || '%'\n  WHERE r.product_brand = '$brand'\n  GROUP BY r.product_model, p.attribute\n)\nSELECT \n  bm.product_model,\n  aa.attribute,\n  CASE \n    WHEN mas.recommendation_count > 0 THEN 'Recommended'\n    ELSE 'Not Recommended'\n  END as recommendation_status,\n  COALESCE(mas.recommendation_count, 0) as recommendation_count\nFROM brand_models bm\nCROSS JOIN all_attributes aa\nLEFT JOIN model_attribute_stats mas ON mas.product_model = bm.product_model AND mas.attribute = aa.attribute\nORDER BY bm.product_model, recommendation_count DESC, aa.attribute;",
+          "rawSql": "WITH brand_models AS (\n  SELECT DISTINCT r.product_model\n  FROM recommendations r\n  WHERE r.product_brand = '$brand'\n),\nall_attributes AS (\n  SELECT DISTINCT p.attribute\n  FROM prompts p\n  LIMIT 20  -- Limit to prevent too many combinations\n),\nmodel_attribute_stats AS (\n  SELECT \n    r.product_model,\n    p.attribute,\n    COUNT(*) as recommendation_count\n  FROM recommendations r\n  JOIN queries q ON q.query_id = r.query_id\n  JOIN prompts p ON p.prompt_id = q.prompt_id\n  WHERE r.product_brand = '$brand'\n  GROUP BY r.product_model, p.attribute\n)\nSELECT \n  bm.product_model,\n  aa.attribute,\n  CASE \n    WHEN mas.recommendation_count > 0 THEN 'Recommended'\n    ELSE 'Not Recommended'\n  END as recommendation_status,\n  COALESCE(mas.recommendation_count, 0) as recommendation_count\nFROM brand_models bm\nCROSS JOIN all_attributes aa\nLEFT JOIN model_attribute_stats mas ON mas.product_model = bm.product_model AND mas.attribute = aa.attribute\nORDER BY bm.product_model, recommendation_count DESC, aa.attribute;",
           "refId": "A"
         }
       ],
-      "title": "Model-Attribute Recommendation Heatmap",
+      "title": "Model Attribute Recommendation Heatmap",
       "type": "table"
     },
     {
@@ -695,32 +627,7 @@
         "uid": "data-ai-pipelines"
       },
       "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "continuous-GrYlRd"
-          },
-          "custom": {
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "vis": false
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          }
-        },
+        "defaults": {},
         "overrides": []
       },
       "gridPos": {
@@ -752,7 +659,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH base_data AS (\n  SELECT \n    r.product_brand,\n    r.product_model,\n    q.user_query,\n    r.rank,\n    r.recommendation_id,\n    ROW_NUMBER() OVER (ORDER BY r.product_model, q.user_query, r.rank) as global_order\n  FROM recommendations r\n  JOIN queries q ON q.query_id = r.query_id\n  WHERE r.product_brand = '$brand'\n),\n-- Create proper nested set model for flame graph with correct depth-first traversal\nflame_data AS (\n  -- Level 0: Brand (Root) - position 0\n  SELECT \n    0 as level,\n    SUM(rank) as value,\n    1 as self,\n    '$brand' as label,\n    0 as sort_order\n  FROM base_data\n  \n  UNION ALL\n  \n  -- Level 1: Product Models - positions 1, N+1, 2N+1, etc.\n  SELECT \n    1 as level,\n    SUM(b.rank) as value,\n    1 as self,\n    REPLACE(b.product_model, ' ', '') as label,\n    (ROW_NUMBER() OVER (ORDER BY b.product_model) - 1) * 1000 + 1 as sort_order\n  FROM base_data b\n  GROUP BY b.product_model\n  \n  UNION ALL\n  \n  -- Level 2: User Queries for each model - grouped under each model\n  SELECT \n    2 as level,\n    SUM(b.rank) as value,\n    1 as self,\n    LEFT(b.user_query, 30) || '...' as label,\n    (ROW_NUMBER() OVER (ORDER BY b.product_model, b.user_query) - 1) * 10 + \n    (DENSE_RANK() OVER (ORDER BY b.product_model) - 1) * 1000 + 10 as sort_order\n  FROM base_data b\n  GROUP BY b.product_model, b.user_query\n  \n  UNION ALL\n  \n  -- Level 3: Individual Ranks (leaf nodes) - under each query\n  SELECT \n    3 as level,\n    b.rank as value,\n    b.rank as self,\n    'Rank' || b.rank as label,\n    b.global_order + \n    (DENSE_RANK() OVER (ORDER BY b.product_model) - 1) * 1000 + \n    (DENSE_RANK() OVER (ORDER BY b.product_model, b.user_query) - 1) * 10 + 100 as sort_order\n  FROM base_data b\n)\nSELECT \n  level,\n  ROUND(value::numeric, 2) as value,\n  self,\n  label\nFROM flame_data\nWHERE value > 0\nORDER BY sort_order;",
+          "rawSql": "WITH base_data AS (\n  SELECT \n    r.product_brand,\n    r.product_model,\n    p.prompt,\n    r.rank,\n    r.recommendation_id,\n    ROW_NUMBER() OVER (ORDER BY r.product_model, p.prompt, r.rank) as global_order\n  FROM recommendations r\n  JOIN queries q ON q.query_id = r.query_id\n  JOIN prompts p ON p.prompt_id = q.prompt_id\n  WHERE r.product_brand = '$brand'\n),\n-- Create proper nested set model for flame graph with correct depth-first traversal\nflame_data AS (\n  -- Level 0: Brand (Root) - position 0\n  SELECT \n    0 as level,\n    SUM(rank) as value,\n    1 as self,\n    '$brand' as label,\n    0 as sort_order\n  FROM base_data\n  \n  UNION ALL\n  \n  -- Level 1: Product Models - positions 1, N+1, 2N+1, etc.\n  SELECT \n    1 as level,\n    SUM(b.rank) as value,\n    1 as self,\n    REPLACE(b.product_model, ' ', '') as label,\n    (ROW_NUMBER() OVER (ORDER BY b.product_model) - 1) * 1000 + 1 as sort_order\n  FROM base_data b\n  GROUP BY b.product_model\n  \n  UNION ALL\n  \n  -- Level 2: Prompts for each model - grouped under each model\n  SELECT \n    2 as level,\n    SUM(b.rank) as value,\n    1 as self,\n    LEFT(b.prompt, 30) || '...' as label,\n    (ROW_NUMBER() OVER (ORDER BY b.product_model, b.prompt) - 1) * 10 + \n    (DENSE_RANK() OVER (ORDER BY b.product_model) - 1) * 1000 + 10 as sort_order\n  FROM base_data b\n  GROUP BY b.product_model, b.prompt\n  \n  UNION ALL\n  \n  -- Level 3: Individual Ranks (leaf nodes) - under each prompt\n  SELECT \n    3 as level,\n    b.rank as value,\n    b.rank as self,\n    'Rank' || b.rank as label,\n    b.global_order + \n    (DENSE_RANK() OVER (ORDER BY b.product_model) - 1) * 1000 + \n    (DENSE_RANK() OVER (ORDER BY b.product_model, b.prompt) - 1) * 10 + 100 as sort_order\n  FROM base_data b\n)\nSELECT \n  level,\n  ROUND(value::numeric, 2) as value,\n  self,\n  label\nFROM flame_data\nWHERE value > 0\nORDER BY sort_order;",
           "refId": "A"
         }
       ],
@@ -799,5 +706,5 @@
   "timezone": "",
   "title": "[GEO] Brand overview",
   "uid": "geo-brand-overview",
-  "version": 18
+  "version": 39
 }
