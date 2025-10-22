@@ -25,8 +25,10 @@ from db.models import ACPQuery, Annotation, Recommendation, Source
 from db.postgresql import (PostgreSQLAnnotationRepository,
                            PostgreSQLQueryRepository,
                            PostgreSQLRecommendationRepository,
-                           PostgreSQLSourceRepository)
+                           PostgreSQLSourceRepository,
+                           PostgreSQLPromptRepository)
 from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
+import psycopg2
 
 
 class ProductRecommendation(BaseModel):
@@ -50,14 +52,16 @@ class UserQuery(BaseModel):
     id: str
     timestamp: int
     query: str
+    prompt_id: str
 
     @classmethod
-    def create(cls, query: str) -> 'UserQuery':
+    def create(cls, query: str, prompt_id: str) -> 'UserQuery':
         """Create a new UserQuery instance with generated ID and current timestamp"""
         return cls(
             id=str(uuid.uuid4()),
             timestamp=int(time.time()),
-            query=query
+            query=query,
+            prompt_id=prompt_id
         )
 
 def remove_query_params(url: str) -> str:
@@ -120,10 +124,21 @@ def extract_annotations(response, recommendations: list[ProductRecommendation]) 
 
     return annotations
 
+def get_prompt_text_by_id(prompt_id: str) -> str:
+    """Get prompt text from database by prompt_id using PostgreSQL repository."""
+    prompt_repo = PostgreSQLPromptRepository()
+    try:
+        prompt_model = prompt_repo.get_prompt_by_id(prompt_id)
+        if not prompt_model:
+            raise ValueError(f"Prompt with ID {prompt_id} not found in database")
+        return prompt_model.prompt
+    finally:
+        prompt_repo.close()
+
 def save_query(user_query: UserQuery, web_search_tool_config: dict, response):
     """Create and save query to database."""
     acp_query = ACPQuery.from_openai_response(
-        user_query=user_query.query,
+        prompt_id=user_query.prompt_id,
         web_search_config=web_search_tool_config,
         openai_response=response,
         query_id=user_query.id,
@@ -279,25 +294,10 @@ def print_results(user_query: UserQuery, response, product_recommendations: Prod
         ranks_display = ','.join(map(str, annotation.recommendation_ranks)) if annotation.recommendation_ranks else 'Not associated'
         print(f"    Recommendation Ranks: {ranks_display}")
 
-def read_prompts_from_csv(csv_file_path: str) -> list[str]:
-    """Read prompts from CSV file and return list of prompt strings."""
-    prompts = []
-    csv_path = Path(csv_file_path)
-    
-    if not csv_path.exists():
-        raise FileNotFoundError(f"Input file not found: {csv_file_path}")
-    
-    with open(csv_path, 'r', newline='', encoding='utf-8') as csvfile:
-        reader = csv.DictReader(csvfile)
-        for row in reader:
-            if 'prompt' in row and row['prompt'].strip():
-                prompts.append(row['prompt'].strip())
-    
-    return prompts
 
-def process_single_query(product_category: str, query: str) -> None:
+def process_single_query(product_category: str, query: str, prompt_id: str) -> None:
     """Process a single query and save results."""
-    user_query = UserQuery.create(query)
+    user_query = UserQuery.create(query, prompt_id)
     
     # Configure and run LLM calls
     response, web_search_tool_config = configure_and_run_llm(product_category, user_query)
@@ -325,66 +325,30 @@ def main():
         help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
     )
     parser.add_argument(
-        "query",
-        nargs="?",
-        help="User query for the product recommendation (required if --input-file not provided)"
-    )
-    parser.add_argument(
-        "--input-file",
+        "--prompt-id",
         type=str,
-        default="./tmp/output/prompts.csv",
-        help="Path to CSV file containing prompts (default: ./tmp/output/prompts.csv)"
+        required=True,
+        help="UUID of the prompt to use from the prompts table"
     )
     args = parser.parse_args()
     
-    # Determine mode: single query or input file
-    if args.query:
-        # Single query mode - ignore input file
-        input_file_path = None
-    else:
-        # Input file mode - use input file
-        input_file_path = args.input_file
-        if not Path(input_file_path).exists():
-            parser.error(f"Input file not found: {input_file_path}")
-    
     load_dotenv()
     
-    if input_file_path:
-        # Input file mode: process multiple prompts from CSV
-        print(f"Reading prompts from: {input_file_path}")
+    # Get prompt text from database using prompt_id
+    try:
+        prompt_text = get_prompt_text_by_id(args.prompt_id)
+        print(f"Found prompt: {prompt_text}")
+        print(f"Processing query with prompt ID: {args.prompt_id}")
         
-        try:
-            prompts = read_prompts_from_csv(input_file_path)
-            print(f"Found {len(prompts)} prompts to process")
-            
-            for i, prompt in enumerate(prompts, 1):
-                print(f"\n{'='*80}")
-                print(f"Processing prompt {i}/{len(prompts)}: {prompt}")
-                print(f"{'='*80}")
-                
-                try:
-                    process_single_query(args.product_category, prompt)
-                    print(f"✅ Successfully processed prompt {i}")
-                except Exception as e:
-                    print(f"❌ Error processing prompt {i}: {e}")
-                    continue
-                    
-        except FileNotFoundError as e:
-            print(f"Error: {e}")
-            return
-        except Exception as e:
-            print(f"Error reading prompts: {e}")
-            return
-            
-    else:
-        # Single query mode: process single query
-        print(f"Processing single query: {args.query}")
-        try:
-            process_single_query(args.product_category, args.query)
-            print("✅ Successfully processed query")
-        except Exception as e:
-            print(f"❌ Error processing query: {e}")
-            return
+        process_single_query(args.product_category, prompt_text, args.prompt_id)
+        print("✅ Successfully processed query")
+        
+    except ValueError as e:
+        print(f"❌ Error: {e}")
+        return
+    except Exception as e:
+        print(f"❌ Error processing query: {e}")
+        return
 
 if __name__ == "__main__":
     main()

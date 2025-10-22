@@ -1,2 +1,5 @@
 - use .ai/contexts/langchain.txt when writing any LangChain code
 - use UV to run the code
+- use docker compose exec for all psql commands
+- When talking to the database, always go through Repositories
+- no database connection should ever go outside the db package

@@ -27,7 +27,7 @@ class ACPQuery(BaseModel):
     # Core required fields
     query_id: str = Field(..., description="Unique identifier for the query")
     timestamp: int = Field(..., description="Unix timestamp when query was created", gt=0)
-    user_query: str = Field(..., description="The user's original query", min_length=1, max_length=2000)
+    prompt_id: str = Field(..., description="Foreign key reference to prompts table")
 
     # Location and context fields
     openai_websearch_tool_user_location_city: str | None = Field(None, max_length=255)
@@ -96,10 +96,20 @@ class ACPQuery(BaseModel):
 
         return self
 
+    @field_validator('prompt_id')
+    @classmethod
+    def validate_prompt_id(cls, v: str) -> str:
+        """Validate prompt_id is a valid UUID format."""
+        try:
+            uuid.UUID(v)
+            return v
+        except ValueError:
+            raise ValueError("prompt_id must be a valid UUID")
+
     @classmethod
     def create_new(
         cls,
-        user_query: str,
+        prompt_id: str,
         query_id: str | None = None,
         timestamp: int | None = None,
         **kwargs
@@ -108,7 +118,7 @@ class ACPQuery(BaseModel):
         Factory method to create a new ACPQuery with proper defaults.
         
         Args:
-            user_query: The user's search query
+            prompt_id: UUID of the prompt this query references
             query_id: Optional UUID string, generates new one if not provided
             timestamp: Optional unix timestamp, uses current time if not provided
             **kwargs: Additional fields for the query
@@ -119,14 +129,14 @@ class ACPQuery(BaseModel):
         return cls(
             query_id=query_id or str(uuid.uuid4()),
             timestamp=timestamp or int(time.time()),
-            user_query=user_query,
+            prompt_id=prompt_id,
             **kwargs
         )
 
     @classmethod
     def from_openai_response(
         cls,
-        user_query: str,
+        prompt_id: str,
         web_search_config: dict[str, Any],
         openai_response: Any,
         query_id: str | None = None,
@@ -136,7 +146,7 @@ class ACPQuery(BaseModel):
         Factory method to create ACPQuery from OpenAI response and config.
         
         Args:
-            user_query: The user's search query
+            prompt_id: UUID of the prompt this query references
             web_search_config: Web search tool configuration
             openai_response: OpenAI API response object
             query_id: Optional UUID string
@@ -166,7 +176,7 @@ class ACPQuery(BaseModel):
         return cls(
             query_id=query_id or str(uuid.uuid4()),
             timestamp=timestamp or int(time.time()),
-            user_query=user_query,
+            prompt_id=prompt_id,
             openai_websearch_tool_user_location_city=user_location.get('city'),
             openai_websearch_tool_user_location_country=user_location.get('country'),
             openai_websearch_tool_user_location_region=user_location.get('region'),

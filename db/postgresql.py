@@ -58,7 +58,7 @@ class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
 
         insert_query = sql.SQL("""
             INSERT INTO queries (
-                query_id, timestamp, user_query,
+                query_id, timestamp, prompt_id,
                 openai_websearch_tool_user_location_city,
                 openai_websearch_tool_user_location_country,
                 openai_websearch_tool_user_location_region,
@@ -69,7 +69,7 @@ class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
                 openai_model, openai_temperature,
                 created_at, updated_at
             ) VALUES (
-                %(query_id)s, %(timestamp)s, %(user_query)s,
+                %(query_id)s, %(timestamp)s, %(prompt_id)s,
                 %(openai_websearch_tool_user_location_city)s,
                 %(openai_websearch_tool_user_location_country)s,
                 %(openai_websearch_tool_user_location_region)s,
@@ -413,7 +413,7 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
             logger.error(f"Failed to save prompts: {e}")
             raise
 
-    def get_prompt_by_id(self, prompt_id: str) -> dict[str, Any] | None:
+    def get_prompt_by_id(self, prompt_id: str) -> Prompt | None:
         """Retrieve a prompt by its ID."""
         select_query = sql.SQL("SELECT * FROM prompts WHERE prompt_id = %s")
 
@@ -421,7 +421,9 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
         with conn.cursor() as cursor:
             cursor.execute(select_query, (prompt_id,))
             result = cursor.fetchone()
-            return dict(result) if result else None
+            if result:
+                return Prompt(**dict(result))
+            return None
 
     def get_prompts_by_attribute(self, attribute: str) -> list[dict[str, Any]]:
         """Retrieve all prompts for a given attribute."""
