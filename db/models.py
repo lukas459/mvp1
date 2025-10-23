@@ -245,7 +245,7 @@ class Recommendation(BaseModel):
     query_id: UUID = Field(..., description="Foreign key to the query that generated this recommendation")
     rank: int = Field(..., description="Rank/position of this recommendation (1-based)", ge=1, le=100)
     product_model: str = Field(..., description="Product model name", min_length=1, max_length=500)
-    product_brand: str = Field(..., description="Product brand name", min_length=1, max_length=255)
+    product_brand_id: int = Field(..., description="Foreign key to the brand table", gt=0)
     product_link: str = Field(..., description="Link to the product", min_length=1)
     reason: str = Field(..., description="Reason for the recommendation", min_length=1)
 
@@ -304,7 +304,7 @@ class Recommendation(BaseModel):
         query_id: UUID | str,
         rank: int,
         product_model: str,
-        product_brand: str,
+        product_brand_id: int,
         product_link: str,
         reason: str,
         recommendation_id: UUID | str | None = None,
@@ -317,7 +317,7 @@ class Recommendation(BaseModel):
             query_id: UUID of the query this recommendation belongs to
             rank: Rank/position of the recommendation
             product_model: Name of the product model
-            product_brand: Name of the product brand
+            product_brand_id: ID of the brand from the brand table
             product_link: URL link to the product
             reason: Reason for the recommendation
             recommendation_id: Optional UUID string, generates new one if not provided
@@ -331,7 +331,7 @@ class Recommendation(BaseModel):
             query_id=query_id,
             rank=rank,
             product_model=product_model,
-            product_brand=product_brand,
+            product_brand_id=product_brand_id,
             product_link=product_link,
             reason=reason,
             **kwargs
@@ -613,13 +613,13 @@ class Source(BaseModel):
     def to_csv_dict(self) -> dict[str, Any]:
         """Convert to dictionary suitable for CSV writing."""
         from urllib.parse import urlparse
-        
+
         data = self.model_dump()
-        
+
         # Parse URL to get website and path
         parsed_url = urlparse(self.url)
         website = f"{parsed_url.scheme}://{parsed_url.netloc}"
-        
+
         # Build CSV dict with specific fields
         csv_data = {
             'query_id': self.query_id,
@@ -628,8 +628,82 @@ class Source(BaseModel):
             'path': parsed_url.path,
             'url': self.url
         }
-        
+
         return csv_data
+
+
+class Brand(BaseModel):
+    """
+    Primary domain model for product brands.
+    
+    This model represents a brand with normalized naming and alternative names for deduplication.
+    """
+
+    model_config = ConfigDict(
+        validate_assignment=True,
+        use_enum_values=True,
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    id: int = Field(..., description="Auto-incrementing internal brand ID", gt=0)
+    slug: str = Field(..., description="URL-friendly brand identifier", min_length=1, max_length=255)
+    name: str = Field(..., description="Friendly brand name", min_length=1, max_length=255)
+    alternative_names: list[str] = Field(default_factory=list, description="Alternative names for matching and deduplication")
+    created_at: datetime = Field(default_factory=datetime.now, description="When the brand was created")
+    updated_at: datetime = Field(default_factory=datetime.now, description="When the brand was last updated")
+
+    @field_validator('alternative_names', mode='before')
+    @classmethod
+    def handle_none_alternative_names(cls, v):
+        """Handle None values from database for alternative_names."""
+        return v if v is not None else []
+
+    @field_validator('slug')
+    @classmethod
+    def validate_slug(cls, v: str) -> str:
+        """Validate slug is URL-friendly format."""
+        if not v.replace('-', '').replace('_', '').isalnum():
+            raise ValueError("slug must contain only alphanumeric characters, hyphens, and underscores")
+        return v.lower()
+
+    @classmethod
+    def create_new(
+        cls,
+        name: str,
+        slug: str,
+        alternative_names: list[str] | None = None,
+        brand_id: int | None = None,
+        **kwargs
+    ) -> 'Brand':
+        """
+        Factory method to create a new Brand with proper defaults.
+        
+        Args:
+            name: Friendly brand name
+            slug: URL-friendly identifier
+            alternative_names: Optional list of alternative names
+            brand_id: Optional brand ID (for existing brands)
+            **kwargs: Additional fields for the brand
+        
+        Returns:
+            Validated Brand instance
+        """
+        return cls(
+            id=brand_id or 0,  # Will be set by database
+            name=name,
+            slug=slug,
+            alternative_names=alternative_names or [],
+            **kwargs
+        )
+
+    def to_db_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for database insertion."""
+        data = self.model_dump()
+        # Remove id if it's 0 (new record)
+        if data.get('id') == 0:
+            data.pop('id')
+        return data
 
 
 class Prompt(BaseModel):
@@ -638,15 +712,15 @@ class Prompt(BaseModel):
     
     This model represents a single consumer-friendly prompt generated from a product attribute.
     """
-    
+
     prompt_id: UUID = Field(..., description="Unique identifier for the prompt")
     attribute: str = Field(..., description="Product attribute this prompt is for", min_length=1, max_length=500)
     prompt: str = Field(..., description="Generated consumer-friendly prompt", min_length=1)
     created_at: datetime = Field(default_factory=datetime.now, description="When the prompt was created")
     updated_at: datetime = Field(default_factory=datetime.now, description="When the prompt was last updated")
-    
+
     # UUID field automatically validates UUID format
-    
+
     @classmethod
     def create_new(
         cls,
@@ -673,11 +747,11 @@ class Prompt(BaseModel):
             prompt=prompt,
             **kwargs
         )
-    
+
     def to_db_dict(self) -> dict[str, Any]:
         """Convert to dictionary suitable for database insertion."""
         return self.model_dump()
-    
+
     def to_csv_dict(self) -> dict[str, Any]:
         """Convert to dictionary suitable for CSV writing."""
         # Build CSV dict with specific fields (renamed from prompt_id to id for CSV)
@@ -686,5 +760,5 @@ class Prompt(BaseModel):
             'attribute': self.attribute,
             'prompt': self.prompt
         }
-        
+
         return csv_data

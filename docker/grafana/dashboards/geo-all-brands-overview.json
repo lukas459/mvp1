@@ -87,7 +87,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  product_brand,\n  COUNT(*) as recommendation_count,\n  AVG(rank::numeric) as avg_rank\nFROM recommendations \nGROUP BY product_brand\nORDER BY recommendation_count DESC\nLIMIT 10;",
+          "rawSql": "SELECT \n  b.name as product_brand,\n  COUNT(*) as recommendation_count,\n  AVG(rank::numeric) as avg_rank\nFROM recommendations r\nJOIN brand b ON b.id = r.product_brand_id\nGROUP BY b.name\nORDER BY recommendation_count DESC\nLIMIT 10;",
           "refId": "A"
         }
       ],
@@ -377,7 +377,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  COUNT(DISTINCT product_brand) as unique_brands\nFROM recommendations;",
+          "rawSql": "SELECT \n  COUNT(DISTINCT r.product_brand_id) as unique_brands\nFROM recommendations r;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -541,7 +541,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH product_stats AS (\n  SELECT \n    product_brand,\n    product_model,\n    COUNT(*) as recommendation_count,\n    AVG(rank::numeric) as avg_rank\n  FROM recommendations \n  GROUP BY product_model, product_brand\n),\nmost_recommended AS (\n  SELECT \n    product_brand,\n    product_model,\n    recommendation_count,\n    avg_rank,\n    'Most Recommended' as recommendation_type\n  FROM product_stats\n  ORDER BY recommendation_count DESC\n  LIMIT 5\n),\nleast_recommended AS (\n  SELECT \n    product_brand,\n    product_model,\n    recommendation_count,\n    avg_rank,\n    'Least Recommended' as recommendation_type\n  FROM product_stats\n  WHERE recommendation_count > 1\n  ORDER BY recommendation_count ASC\n  LIMIT 5\n)\nSELECT * FROM most_recommended\nUNION ALL\nSELECT * FROM least_recommended\nORDER BY recommendation_type DESC, recommendation_count DESC;",
+          "rawSql": "WITH product_stats AS (\n  SELECT \n    b.name as product_brand,\n    r.product_model,\n    COUNT(*) as recommendation_count,\n    AVG(r.rank::numeric) as avg_rank\n  FROM recommendations r\n  JOIN brand b ON b.id = r.product_brand_id\n  GROUP BY r.product_model, b.name\n),\nmost_recommended AS (\n  SELECT \n    product_brand,\n    product_model,\n    recommendation_count,\n    avg_rank,\n    'Most Recommended' as recommendation_type\n  FROM product_stats\n  ORDER BY recommendation_count DESC\n  LIMIT 5\n),\nleast_recommended AS (\n  SELECT \n    product_brand,\n    product_model,\n    recommendation_count,\n    avg_rank,\n    'Least Recommended' as recommendation_type\n  FROM product_stats\n  WHERE recommendation_count > 1\n  ORDER BY recommendation_count ASC\n  LIMIT 5\n)\nSELECT * FROM most_recommended\nUNION ALL\nSELECT * FROM least_recommended\nORDER BY recommendation_type DESC, recommendation_count DESC;",
           "refId": "A",
           "sql": {
             "columns": [

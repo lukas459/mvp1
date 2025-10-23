@@ -85,7 +85,7 @@ def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: Attri
 
 def save_prompts(prompts: list[Prompt]):
     """Save generated prompts to database"""
-    
+
     # Save to database
     db_repo = PostgreSQLPromptRepository()
     try:

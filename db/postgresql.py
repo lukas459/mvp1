@@ -11,9 +11,15 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
 
-from .interfaces import (AnnotationRepository, PromptRepository, QueryRepository,
-                         RecommendationRepository, SourceRepository)
-from .models import ACPQuery, Annotation, Prompt, Recommendation, Source
+from .interfaces import (
+    AnnotationRepository,
+    BrandRepository,
+    PromptRepository,
+    QueryRepository,
+    RecommendationRepository,
+    SourceRepository,
+)
+from .models import ACPQuery, Annotation, Brand, Prompt, Recommendation, Source
 
 logger = logging.getLogger(__name__)
 
@@ -114,11 +120,11 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
         insert_query = sql.SQL("""
             INSERT INTO recommendations (
                 recommendation_id, query_id, rank, product_model,
-                product_brand, product_link, reason,
+                product_brand_id, product_link, reason,
                 created_at, updated_at
             ) VALUES (
                 %(recommendation_id)s, %(query_id)s, %(rank)s, %(product_model)s,
-                %(product_brand)s, %(product_link)s, %(reason)s,
+                %(product_brand_id)s, %(product_link)s, %(reason)s,
                 %(created_at)s, %(updated_at)s
             )
         """)
@@ -143,11 +149,11 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
         insert_query = sql.SQL("""
             INSERT INTO recommendations (
                 recommendation_id, query_id, rank, product_model,
-                product_brand, product_link, reason,
+                product_brand_id, product_link, reason,
                 created_at, updated_at
             ) VALUES (
                 %(recommendation_id)s, %(query_id)s, %(rank)s, %(product_model)s,
-                %(product_brand)s, %(product_link)s, %(reason)s,
+                %(product_brand_id)s, %(product_link)s, %(reason)s,
                 %(created_at)s, %(updated_at)s
             )
         """)
@@ -356,6 +362,113 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
             cursor.execute(select_query, (query_id,))
             results = cursor.fetchall()
             return [dict(result) for result in results]
+
+
+class PostgreSQLBrandRepository(PostgreSQLBase, BrandRepository):
+    """PostgreSQL implementation for brand operations."""
+
+    def _slugify(self, text: str) -> str:
+        """Create URL-friendly slug from text."""
+        import re
+
+        if not text or not text.strip():
+            raise ValueError("Cannot create slug from empty text")
+
+        # Convert to lowercase, remove special chars, replace spaces with hyphens
+        slug = re.sub(r'[^a-zA-Z0-9\s]', '', text.strip().lower())
+        slug = re.sub(r'\s+', '-', slug)
+        slug = re.sub(r'-+', '-', slug)  # Multiple hyphens to single
+        slug = slug.strip('-')  # Remove leading/trailing hyphens
+
+        if not slug:
+            raise ValueError(f"Cannot create valid slug from text: '{text}' (results in empty slug)")
+
+        return slug
+
+    def find_or_create_by_name(self, brand_name: str) -> Brand:
+        """Find an existing brand by name or create a new one."""
+        if not brand_name or not brand_name.strip():
+            raise ValueError("Brand name cannot be empty or None")
+
+        brand_name = brand_name.strip()
+
+        # Try to find existing brand
+        brand = self.find_brand_by_name(brand_name)
+        if brand:
+            return brand
+
+        # Create new brand
+        return self._create_brand(brand_name)
+
+    def find_brand_by_name(self, brand_name: str) -> Brand | None:
+        """Search for existing brand by various name matching strategies."""
+        search_queries = [
+            # Exact match (case-insensitive)
+            sql.SQL("SELECT * FROM brand WHERE LOWER(name) = LOWER(%s) LIMIT 1"),
+            # Trimmed match
+            sql.SQL("SELECT * FROM brand WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s)) LIMIT 1"),
+            # Alternative names match
+            sql.SQL("""
+                SELECT * FROM brand 
+                WHERE %s = ANY(
+                    SELECT LOWER(TRIM(unnest(alternative_names)))
+                ) LIMIT 1
+            """)
+        ]
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            for query in search_queries:
+                cursor.execute(query, (brand_name,))
+                result = cursor.fetchone()
+                if result:
+                    return Brand(**dict(result))
+
+        return None
+
+    def _create_brand(self, brand_name: str) -> Brand:
+        """Create a new brand record."""
+        slug = self._slugify(brand_name)
+
+        insert_query = sql.SQL("""
+            INSERT INTO brand (name, slug, alternative_names, created_at, updated_at)
+            VALUES (%s, %s, %s, NOW(), NOW())
+            RETURNING *
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(insert_query, (brand_name, slug, []))
+                result = cursor.fetchone()
+                conn.commit()
+                brand = Brand(**dict(result))
+                logger.info(f"Created new brand: {brand_name} (ID: {brand.id}, slug: {slug})")
+                return brand
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to create brand: {e}")
+            raise
+
+    def get_brand_by_id(self, brand_id: int) -> Brand | None:
+        """Retrieve a brand by its ID."""
+        select_query = sql.SQL("SELECT * FROM brand WHERE id = %s")
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (brand_id,))
+            result = cursor.fetchone()
+            return Brand(**dict(result)) if result else None
+
+    def get_brand_by_slug(self, slug: str) -> Brand | None:
+        """Retrieve a brand by its slug."""
+        select_query = sql.SQL("SELECT * FROM brand WHERE slug = %s")
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (slug,))
+            result = cursor.fetchone()
+            return Brand(**dict(result)) if result else None
 
 
 class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):

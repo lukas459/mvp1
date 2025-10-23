@@ -3,7 +3,7 @@ Database interfaces following SOLID principles.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Union
 from uuid import UUID
 
 
@@ -201,6 +201,77 @@ class SourceRepository(ABC):
             
         Returns:
             List of source data dictionaries
+        """
+        pass
+
+
+class BrandRepository(ABC):
+    """Abstract repository for brand operations."""
+
+    @abstractmethod
+    def find_or_create_by_name(self, brand_name: str) -> 'Brand':
+        """
+        Find an existing brand by name or create a new one.
+        
+        This method tries to match the brand_name against:
+        1. Exact name match (case-insensitive)
+        2. Trimmed name match 
+        3. Alternative names match
+        
+        If no match is found, creates a new brand with a generated slug.
+        
+        Args:
+            brand_name: The brand name to search for or create
+            
+        Returns:
+            The Brand model instance of the found or created brand
+            
+        Raises:
+            ValueError: If brand_name is None, empty, or results in invalid slug
+        """
+        pass
+
+    @abstractmethod
+    def find_brand_by_name(self, brand_name: str) -> Union['Brand', None]:
+        """
+        Search for existing brand by name matching strategies.
+        
+        This method tries to match the brand_name against:
+        1. Exact name match (case-insensitive)
+        2. Trimmed name match 
+        3. Alternative names match
+        
+        Args:
+            brand_name: The brand name to search for
+            
+        Returns:
+            Brand model instance or None if not found
+        """
+        pass
+
+    @abstractmethod
+    def get_brand_by_id(self, brand_id: int) -> Union['Brand', None]:
+        """
+        Retrieve a brand by its ID.
+        
+        Args:
+            brand_id: The unique identifier for the brand
+            
+        Returns:
+            Brand model instance or None if not found
+        """
+        pass
+
+    @abstractmethod
+    def get_brand_by_slug(self, slug: str) -> Union['Brand', None]:
+        """
+        Retrieve a brand by its slug.
+        
+        Args:
+            slug: The URL-friendly identifier for the brand
+            
+        Returns:
+            Brand model instance or None if not found
         """
         pass
 

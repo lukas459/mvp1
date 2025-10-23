@@ -10,11 +10,10 @@ ACP Test - Product Recommendation with OpenAI SDK
 """
 
 import argparse
-import csv
+import logging
 import os
 import time
 import uuid
-from pathlib import Path
 from urllib.parse import urlparse
 
 import openai
@@ -22,13 +21,17 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 
 from db.models import ACPQuery, Annotation, Recommendation, Source
-from db.postgresql import (PostgreSQLAnnotationRepository,
-                           PostgreSQLQueryRepository,
-                           PostgreSQLRecommendationRepository,
-                           PostgreSQLSourceRepository,
-                           PostgreSQLPromptRepository)
+from db.postgresql import (
+    PostgreSQLAnnotationRepository,
+    PostgreSQLBrandRepository,
+    PostgreSQLPromptRepository,
+    PostgreSQLQueryRepository,
+    PostgreSQLRecommendationRepository,
+    PostgreSQLSourceRepository,
+)
 from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
-import psycopg
+
+logger = logging.getLogger(__name__)
 
 
 class ProductRecommendation(BaseModel):
@@ -155,7 +158,7 @@ def save_query(user_query: UserQuery, web_search_tool_config: dict, response):
 
 def save_sources(user_query: UserQuery, sources: list[str]):
     """Save web search sources to database"""
-    
+
     # Convert source URLs to Source domain models
     source_models = []
     for position, url in enumerate(sources, 1):
@@ -165,7 +168,7 @@ def save_sources(user_query: UserQuery, sources: list[str]):
             source_position=position
         )
         source_models.append(source_model)
-    
+
     # Save to database
     db_repo = PostgreSQLSourceRepository()
     try:
@@ -175,30 +178,44 @@ def save_sources(user_query: UserQuery, sources: list[str]):
 
 def save_recommendations(user_query: UserQuery, recommendations: list[ProductRecommendation]):
     """Save product recommendations to database"""
-    
-    # Convert ProductRecommendation to Recommendation domain models
-    recommendation_models = []
-    for rec in recommendations:
-        recommendation_model = Recommendation.create_new(
-            query_id=user_query.id,
-            rank=rec.rank,
-            product_model=rec.product_model,
-            product_brand=rec.product_brand,
-            product_link=rec.product_link,
-            reason=rec.reason
-        )
-        recommendation_models.append(recommendation_model)
-    
-    # Save to database
-    db_repo = PostgreSQLRecommendationRepository()
+
+    # Get brand repository for brand ID lookup/creation
+    brand_repo = PostgreSQLBrandRepository()
+
     try:
-        db_repo.save_recommendations(recommendation_models)
+        # Convert ProductRecommendation to Recommendation domain models
+        recommendation_models = []
+        for rec in recommendations:
+            try:
+                # Find or create brand and get its ID
+                brand = brand_repo.find_or_create_by_name(rec.product_brand)
+
+                recommendation_model = Recommendation.create_new(
+                    query_id=user_query.id,
+                    rank=rec.rank,
+                    product_model=rec.product_model,
+                    product_brand_id=brand.id,
+                    product_link=rec.product_link,
+                    reason=rec.reason
+                )
+                recommendation_models.append(recommendation_model)
+
+            except ValueError as e:
+                logger.error(f"Failed to process brand '{rec.product_brand}' for recommendation {rec.rank}: {e}")
+                raise ValueError(f"Invalid brand data in recommendation {rec.rank}: {e}") from e
+
+        # Save to database
+        db_repo = PostgreSQLRecommendationRepository()
+        try:
+            db_repo.save_recommendations(recommendation_models)
+        finally:
+            db_repo.close()
     finally:
-        db_repo.close()
+        brand_repo.close()
 
 def save_annotations(user_query: UserQuery, annotations: list[URLCitation]):
     """Save URL annotations to database"""
-    
+
     # Convert URLCitation to Annotation domain models
     annotation_models = []
     for ann in annotations:
@@ -211,7 +228,7 @@ def save_annotations(user_query: UserQuery, annotations: list[URLCitation]):
             recommendation_ranks=ann.recommendation_ranks if hasattr(ann, 'recommendation_ranks') else []
         )
         annotation_models.append(annotation_model)
-    
+
     # Save to database
     db_repo = PostgreSQLAnnotationRepository()
     try:
@@ -223,7 +240,7 @@ def save_annotations(user_query: UserQuery, annotations: list[URLCitation]):
 def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple:
     """Configure OpenAI client and run the LLM call."""
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
-    
+
     # Web search tool configuration
     web_search_tool_config = {
         "type": "web_search",
@@ -236,7 +253,7 @@ def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple
             "timezone": "America/New_York"
         }
     }
-    
+
     response = client.responses.parse(
         model="gpt-4o",
         tools=[web_search_tool_config],
@@ -256,37 +273,37 @@ def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple
         temperature=0.7,
         tool_choice="required"
     )
-    
+
     return response, web_search_tool_config
 
 def print_results(user_query: UserQuery, response, product_recommendations: ProductRecommendations, sources: list[str], annotations: list[URLCitation]):
     """Print all results to console."""
     print(f"Query ID: {user_query.id}")
     print(f"Query: {user_query.query}")
-    
+
     print("="*70)
     print(f"Response ID: {response.id}")
     print(f"Status: {response.status}")
     print("="*70)
-    
+
     # Print recommendations
     for rec in product_recommendations.recommendations:
         print(f"\n{rec.rank}. {rec.product_model}")
         print(f"   Brand: {rec.product_brand}")
         print(f"   Reason: {rec.reason}")
         print(f"   Link: {rec.product_link}")
-    
+
     print("\n" + "="*70)
     print("📚 Web Search Sources")
     print("="*70)
-    
+
     for i, url in enumerate(sources, 1):
         print(f"\n[{i}] {url}")
-    
+
     print("\n" + "="*70)
     print("📖 Web Search Annotations")
     print("="*70)
-    
+
     for i, annotation in enumerate(annotations, 1):
         print(f"\n[{i}] {annotation.title}")
         print(f"    URL: {annotation.url}")
@@ -298,21 +315,21 @@ def print_results(user_query: UserQuery, response, product_recommendations: Prod
 def process_single_query(product_category: str, query: str, prompt_id: str) -> None:
     """Process a single query and save results."""
     user_query = UserQuery.create(query, prompt_id)
-    
+
     # Configure and run LLM calls
     response, web_search_tool_config = configure_and_run_llm(product_category, user_query)
-    
+
     # Parse the response into their objects
     product_recommendations = response.output_parsed
     sources = extract_sources(response)
     annotations = extract_annotations(response, product_recommendations.recommendations)
-    
+
     # Save to database
     save_query(user_query, web_search_tool_config, response)
     save_recommendations(user_query, product_recommendations.recommendations)
     save_sources(user_query, sources)
     save_annotations(user_query, annotations)
-    
+
     # Print results
     print_results(user_query, response, product_recommendations, sources, annotations)
 
@@ -331,18 +348,18 @@ def main():
         help="UUID of the prompt to use from the prompts table"
     )
     args = parser.parse_args()
-    
+
     load_dotenv()
-    
+
     # Get prompt text from database using prompt_id
     try:
         prompt_text = get_prompt_text_by_id(args.prompt_id)
         print(f"Found prompt: {prompt_text}")
         print(f"Processing query with prompt ID: {args.prompt_id}")
-        
+
         process_single_query(args.product_category, prompt_text, args.prompt_id)
         print("✅ Successfully processed query")
-        
+
     except ValueError as e:
         print(f"❌ Error: {e}")
         return
