@@ -5,10 +5,11 @@ PostgreSQL implementation for saving queries.
 import logging
 import os
 from typing import Any
+from uuid import UUID
 
-import psycopg2
-import psycopg2.extras
-from psycopg2 import sql
+import psycopg
+from psycopg import sql
+from psycopg.rows import dict_row
 
 from .interfaces import (AnnotationRepository, PromptRepository, QueryRepository,
                          RecommendationRepository, SourceRepository)
@@ -22,7 +23,7 @@ class PostgreSQLBase:
 
     def __init__(self, connection_string: str | None = None):
         self.connection_string = connection_string or self._build_connection_string()
-        self._connection: psycopg2.extensions.connection | None = None
+        self._connection: psycopg.Connection | None = None
 
     def _build_connection_string(self) -> str:
         """Build connection string from environment variables."""
@@ -34,12 +35,12 @@ class PostgreSQLBase:
 
         return f"postgresql://{user}:{password}@{host}:{port}/{database}"
 
-    def _get_connection(self) -> psycopg2.extensions.connection:
+    def _get_connection(self) -> psycopg.Connection:
         """Get or create database connection."""
         if not self._connection or self._connection.closed:
-            self._connection = psycopg2.connect(
+            self._connection = psycopg.connect(
                 self.connection_string,
-                cursor_factory=psycopg2.extras.RealDictCursor
+                row_factory=dict_row
             )
         return self._connection
 
@@ -52,7 +53,7 @@ class PostgreSQLBase:
 class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
     """PostgreSQL implementation for saving queries."""
 
-    def save_query(self, query: ACPQuery) -> str:
+    def save_query(self, query: ACPQuery) -> UUID:
         """Save a query record to PostgreSQL."""
         acp_query = query
 
@@ -94,7 +95,7 @@ class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
             logger.error(f"Failed to save query: {e}")
             raise
 
-    def get_query_by_id(self, query_id: str) -> dict[str, Any] | None:
+    def get_query_by_id(self, query_id: UUID | str) -> dict[str, Any] | None:
         """Retrieve a query by its ID."""
         select_query = sql.SQL("SELECT * FROM queries WHERE query_id = %s")
 
@@ -108,7 +109,7 @@ class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
 class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepository):
     """PostgreSQL implementation for saving recommendations."""
 
-    def save_recommendation(self, recommendation: Recommendation) -> str:
+    def save_recommendation(self, recommendation: Recommendation) -> UUID:
         """Save a single recommendation record to PostgreSQL."""
         insert_query = sql.SQL("""
             INSERT INTO recommendations (
@@ -134,7 +135,7 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
             logger.error(f"Failed to save recommendation: {e}")
             raise
 
-    def save_recommendations(self, recommendations: list[Recommendation]) -> list[str]:
+    def save_recommendations(self, recommendations: list[Recommendation]) -> list[UUID]:
         """Save multiple recommendation records to PostgreSQL."""
         if not recommendations:
             return []
@@ -165,7 +166,7 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
             logger.error(f"Failed to save recommendations: {e}")
             raise
 
-    def get_recommendation_by_id(self, recommendation_id: str) -> dict[str, Any] | None:
+    def get_recommendation_by_id(self, recommendation_id: UUID | str) -> dict[str, Any] | None:
         """Retrieve a recommendation by its ID."""
         select_query = sql.SQL("SELECT * FROM recommendations WHERE recommendation_id = %s")
 
@@ -175,7 +176,7 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
             result = cursor.fetchone()
             return dict(result) if result else None
 
-    def get_recommendations_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+    def get_recommendations_by_query_id(self, query_id: UUID | str) -> list[dict[str, Any]]:
         """Retrieve all recommendations for a query, ordered by rank."""
         select_query = sql.SQL("""
             SELECT * FROM recommendations 
@@ -193,7 +194,7 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
 class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
     """PostgreSQL implementation for saving annotations."""
 
-    def save_annotation(self, annotation: Annotation) -> str:
+    def save_annotation(self, annotation: Annotation) -> UUID:
         """Save a single annotation record to PostgreSQL."""
         insert_query = sql.SQL("""
             INSERT INTO annotations (
@@ -219,7 +220,7 @@ class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
             logger.error(f"Failed to save annotation: {e}")
             raise
 
-    def save_annotations(self, annotations: list[Annotation]) -> list[str]:
+    def save_annotations(self, annotations: list[Annotation]) -> list[UUID]:
         """Save multiple annotation records to PostgreSQL."""
         if not annotations:
             return []
@@ -250,7 +251,7 @@ class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
             logger.error(f"Failed to save annotations: {e}")
             raise
 
-    def get_annotation_by_id(self, annotation_id: str) -> dict[str, Any] | None:
+    def get_annotation_by_id(self, annotation_id: UUID | str) -> dict[str, Any] | None:
         """Retrieve an annotation by its ID."""
         select_query = sql.SQL("SELECT * FROM annotations WHERE annotation_id = %s")
 
@@ -260,7 +261,7 @@ class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
             result = cursor.fetchone()
             return dict(result) if result else None
 
-    def get_annotations_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+    def get_annotations_by_query_id(self, query_id: UUID | str) -> list[dict[str, Any]]:
         """Retrieve all annotations for a query, ordered by start_index."""
         select_query = sql.SQL("""
             SELECT * FROM annotations 
@@ -279,7 +280,7 @@ class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
 class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
     """PostgreSQL implementation for saving sources."""
 
-    def save_source(self, source: Source) -> str:
+    def save_source(self, source: Source) -> UUID:
         """Save a single source record to PostgreSQL."""
         insert_query = sql.SQL("""
             INSERT INTO sources (
@@ -303,7 +304,7 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
             logger.error(f"Failed to save source: {e}")
             raise
 
-    def save_sources(self, sources: list[Source]) -> list[str]:
+    def save_sources(self, sources: list[Source]) -> list[UUID]:
         """Save multiple source records to PostgreSQL."""
         if not sources:
             return []
@@ -332,7 +333,7 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
             logger.error(f"Failed to save sources: {e}")
             raise
 
-    def get_source_by_id(self, source_id: str) -> dict[str, Any] | None:
+    def get_source_by_id(self, source_id: UUID | str) -> dict[str, Any] | None:
         """Retrieve a source by its ID."""
         select_query = sql.SQL("SELECT * FROM sources WHERE source_id = %s")
 
@@ -342,7 +343,7 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
             result = cursor.fetchone()
             return dict(result) if result else None
 
-    def get_sources_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+    def get_sources_by_query_id(self, query_id: UUID | str) -> list[dict[str, Any]]:
         """Retrieve all sources for a query, ordered by position."""
         select_query = sql.SQL("""
             SELECT * FROM sources 
@@ -360,7 +361,7 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
 class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
     """PostgreSQL implementation for saving prompts."""
 
-    def save_prompt(self, prompt: Prompt) -> str:
+    def save_prompt(self, prompt: Prompt) -> UUID:
         """Save a single prompt record to PostgreSQL."""
         insert_query = sql.SQL("""
             INSERT INTO prompts (
@@ -384,7 +385,7 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
             logger.error(f"Failed to save prompt: {e}")
             raise
 
-    def save_prompts(self, prompts: list[Prompt]) -> list[str]:
+    def save_prompts(self, prompts: list[Prompt]) -> list[UUID]:
         """Save multiple prompt records to PostgreSQL."""
         if not prompts:
             return []
@@ -413,7 +414,7 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
             logger.error(f"Failed to save prompts: {e}")
             raise
 
-    def get_prompt_by_id(self, prompt_id: str) -> Prompt | None:
+    def get_prompt_by_id(self, prompt_id: UUID | str) -> Prompt | None:
         """Retrieve a prompt by its ID."""
         select_query = sql.SQL("SELECT * FROM prompts WHERE prompt_id = %s")
 

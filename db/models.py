@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -25,9 +26,9 @@ class ACPQuery(BaseModel):
     )
 
     # Core required fields
-    query_id: str = Field(..., description="Unique identifier for the query")
+    query_id: UUID = Field(..., description="Unique identifier for the query")
     timestamp: int = Field(..., description="Unix timestamp when query was created", gt=0)
-    prompt_id: str = Field(..., description="Foreign key reference to prompts table")
+    prompt_id: UUID = Field(..., description="Foreign key reference to prompts table")
 
     # Location and context fields
     openai_websearch_tool_user_location_city: str | None = Field(None, max_length=255)
@@ -51,11 +52,12 @@ class ACPQuery(BaseModel):
 
     @field_validator('query_id')
     @classmethod
-    def validate_query_id(cls, v: str) -> str:
+    def validate_query_id(cls, v: UUID | str) -> UUID:
         """Validate query_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("query_id must be a valid UUID")
 
@@ -98,19 +100,20 @@ class ACPQuery(BaseModel):
 
     @field_validator('prompt_id')
     @classmethod
-    def validate_prompt_id(cls, v: str) -> str:
+    def validate_prompt_id(cls, v: UUID | str) -> UUID:
         """Validate prompt_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("prompt_id must be a valid UUID")
 
     @classmethod
     def create_new(
         cls,
-        prompt_id: str,
-        query_id: str | None = None,
+        prompt_id: UUID | str,
+        query_id: UUID | str | None = None,
         timestamp: int | None = None,
         **kwargs
     ) -> 'ACPQuery':
@@ -127,7 +130,7 @@ class ACPQuery(BaseModel):
             Validated ACPQuery instance
         """
         return cls(
-            query_id=query_id or str(uuid.uuid4()),
+            query_id=query_id or uuid.uuid4(),
             timestamp=timestamp or int(time.time()),
             prompt_id=prompt_id,
             **kwargs
@@ -136,10 +139,10 @@ class ACPQuery(BaseModel):
     @classmethod
     def from_openai_response(
         cls,
-        prompt_id: str,
+        prompt_id: UUID | str,
         web_search_config: dict[str, Any],
         openai_response: Any,
-        query_id: str | None = None,
+        query_id: UUID | str | None = None,
         timestamp: int | None = None
     ) -> 'ACPQuery':
         """
@@ -174,7 +177,7 @@ class ACPQuery(BaseModel):
             return str(value)
 
         return cls(
-            query_id=query_id or str(uuid.uuid4()),
+            query_id=query_id or uuid.uuid4(),
             timestamp=timestamp or int(time.time()),
             prompt_id=prompt_id,
             openai_websearch_tool_user_location_city=user_location.get('city'),
@@ -238,8 +241,8 @@ class Recommendation(BaseModel):
     )
 
     # Core required fields
-    recommendation_id: str = Field(..., description="Unique identifier for the recommendation")
-    query_id: str = Field(..., description="Foreign key to the query that generated this recommendation")
+    recommendation_id: UUID = Field(..., description="Unique identifier for the recommendation")
+    query_id: UUID = Field(..., description="Foreign key to the query that generated this recommendation")
     rank: int = Field(..., description="Rank/position of this recommendation (1-based)", ge=1, le=100)
     product_model: str = Field(..., description="Product model name", min_length=1, max_length=500)
     product_brand: str = Field(..., description="Product brand name", min_length=1, max_length=255)
@@ -252,21 +255,23 @@ class Recommendation(BaseModel):
 
     @field_validator('recommendation_id')
     @classmethod
-    def validate_recommendation_id(cls, v: str) -> str:
+    def validate_recommendation_id(cls, v: UUID | str) -> UUID:
         """Validate recommendation_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("recommendation_id must be a valid UUID")
 
     @field_validator('query_id')
     @classmethod
-    def validate_query_id(cls, v: str) -> str:
+    def validate_query_id(cls, v: UUID | str) -> UUID:
         """Validate query_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("query_id must be a valid UUID")
 
@@ -296,13 +301,13 @@ class Recommendation(BaseModel):
     @classmethod
     def create_new(
         cls,
-        query_id: str,
+        query_id: UUID | str,
         rank: int,
         product_model: str,
         product_brand: str,
         product_link: str,
         reason: str,
-        recommendation_id: str | None = None,
+        recommendation_id: UUID | str | None = None,
         **kwargs
     ) -> 'Recommendation':
         """
@@ -322,7 +327,7 @@ class Recommendation(BaseModel):
             Validated Recommendation instance
         """
         return cls(
-            recommendation_id=recommendation_id or str(uuid.uuid4()),
+            recommendation_id=recommendation_id or uuid.uuid4(),
             query_id=query_id,
             rank=rank,
             product_model=product_model,
@@ -368,8 +373,8 @@ class Annotation(BaseModel):
     )
 
     # Core required fields
-    annotation_id: str = Field(..., description="Unique identifier for the annotation")
-    query_id: str = Field(..., description="Foreign key to the query that generated this annotation")
+    annotation_id: UUID = Field(..., description="Unique identifier for the annotation")
+    query_id: UUID = Field(..., description="Foreign key to the query that generated this annotation")
     title: str | None = Field(None, description="Title of the cited content", max_length=500)
     url: str = Field(..., description="URL of the citation", min_length=1)
     start_index: int = Field(..., description="Start position in the text", ge=0)
@@ -382,21 +387,23 @@ class Annotation(BaseModel):
 
     @field_validator('annotation_id')
     @classmethod
-    def validate_annotation_id(cls, v: str) -> str:
+    def validate_annotation_id(cls, v: UUID | str) -> UUID:
         """Validate annotation_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("annotation_id must be a valid UUID")
 
     @field_validator('query_id')
     @classmethod
-    def validate_query_id(cls, v: str) -> str:
+    def validate_query_id(cls, v: UUID | str) -> UUID:
         """Validate query_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("query_id must be a valid UUID")
 
@@ -439,13 +446,13 @@ class Annotation(BaseModel):
     @classmethod
     def create_new(
         cls,
-        query_id: str,
+        query_id: UUID | str,
         url: str,
         start_index: int,
         end_index: int,
         title: str | None = None,
         recommendation_ranks: list[int] | None = None,
-        annotation_id: str | None = None,
+        annotation_id: UUID | str | None = None,
         **kwargs
     ) -> 'Annotation':
         """
@@ -465,7 +472,7 @@ class Annotation(BaseModel):
             Validated Annotation instance
         """
         return cls(
-            annotation_id=annotation_id or str(uuid.uuid4()),
+            annotation_id=annotation_id or uuid.uuid4(),
             query_id=query_id,
             title=title,
             url=url,
@@ -515,8 +522,8 @@ class Source(BaseModel):
     )
 
     # Core required fields
-    source_id: str = Field(..., description="Unique identifier for the source")
-    query_id: str = Field(..., description="Foreign key to the query that generated this source")
+    source_id: UUID = Field(..., description="Unique identifier for the source")
+    query_id: UUID = Field(..., description="Foreign key to the query that generated this source")
     source_position: int = Field(..., description="Position/order of this source in results", ge=1)
     url: str = Field(..., description="URL of the source", min_length=1)
 
@@ -526,21 +533,23 @@ class Source(BaseModel):
 
     @field_validator('source_id')
     @classmethod
-    def validate_source_id(cls, v: str) -> str:
+    def validate_source_id(cls, v: UUID | str) -> UUID:
         """Validate source_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("source_id must be a valid UUID")
 
     @field_validator('query_id')
     @classmethod
-    def validate_query_id(cls, v: str) -> str:
+    def validate_query_id(cls, v: UUID | str) -> UUID:
         """Validate query_id is a valid UUID format."""
-        try:
-            uuid.UUID(v)
+        if isinstance(v, UUID):
             return v
+        try:
+            return UUID(v)
         except ValueError:
             raise ValueError("query_id must be a valid UUID")
 
@@ -570,10 +579,10 @@ class Source(BaseModel):
     @classmethod
     def create_new(
         cls,
-        query_id: str,
+        query_id: UUID | str,
         url: str,
         source_position: int,
-        source_id: str | None = None,
+        source_id: UUID | str | None = None,
         **kwargs
     ) -> 'Source':
         """
@@ -590,7 +599,7 @@ class Source(BaseModel):
             Validated Source instance
         """
         return cls(
-            source_id=source_id or str(uuid.uuid4()),
+            source_id=source_id or uuid.uuid4(),
             query_id=query_id,
             source_position=source_position,
             url=url,
@@ -630,28 +639,20 @@ class Prompt(BaseModel):
     This model represents a single consumer-friendly prompt generated from a product attribute.
     """
     
-    prompt_id: str = Field(..., description="Unique identifier for the prompt")
+    prompt_id: UUID = Field(..., description="Unique identifier for the prompt")
     attribute: str = Field(..., description="Product attribute this prompt is for", min_length=1, max_length=500)
     prompt: str = Field(..., description="Generated consumer-friendly prompt", min_length=1)
     created_at: datetime = Field(default_factory=datetime.now, description="When the prompt was created")
     updated_at: datetime = Field(default_factory=datetime.now, description="When the prompt was last updated")
     
-    @field_validator('prompt_id')
-    @classmethod
-    def validate_prompt_id(cls, v: str) -> str:
-        """Validate prompt_id is a valid UUID."""
-        try:
-            uuid.UUID(v)
-        except ValueError:
-            raise ValueError(f"prompt_id must be a valid UUID, got: {v}")
-        return v
+    # UUID field automatically validates UUID format
     
     @classmethod
     def create_new(
         cls,
         attribute: str,
         prompt: str,
-        prompt_id: str | None = None,
+        prompt_id: UUID | str | None = None,
         **kwargs
     ) -> 'Prompt':
         """
@@ -667,7 +668,7 @@ class Prompt(BaseModel):
             Validated Prompt instance
         """
         return cls(
-            prompt_id=prompt_id or str(uuid.uuid4()),
+            prompt_id=prompt_id or uuid.uuid4(),
             attribute=attribute,
             prompt=prompt,
             **kwargs

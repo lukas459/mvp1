@@ -28,7 +28,7 @@ from db.postgresql import (PostgreSQLAnnotationRepository,
                            PostgreSQLSourceRepository,
                            PostgreSQLPromptRepository)
 from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
-import psycopg2
+import psycopg
 
 
 class ProductRecommendation(BaseModel):

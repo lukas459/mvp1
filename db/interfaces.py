@@ -4,13 +4,14 @@ Database interfaces following SOLID principles.
 
 from abc import ABC, abstractmethod
 from typing import Any
+from uuid import UUID
 
 
 class QueryRepository(ABC):
     """Abstract repository for query operations."""
 
     @abstractmethod
-    def save_query(self, query: 'ACPQuery') -> str:
+    def save_query(self, query: 'ACPQuery') -> UUID:
         """
         Save a query record to the database.
         
@@ -23,7 +24,7 @@ class QueryRepository(ABC):
         pass
 
     @abstractmethod
-    def get_query_by_id(self, query_id: str) -> dict[str, Any] | None:
+    def get_query_by_id(self, query_id: UUID | str) -> dict[str, Any] | None:
         """
         Retrieve a query by its ID.
         
@@ -40,7 +41,7 @@ class RecommendationRepository(ABC):
     """Abstract repository for recommendation operations."""
 
     @abstractmethod
-    def save_recommendation(self, recommendation: 'Recommendation') -> str:
+    def save_recommendation(self, recommendation: 'Recommendation') -> UUID:
         """
         Save a recommendation record to the database.
         
@@ -53,7 +54,7 @@ class RecommendationRepository(ABC):
         pass
 
     @abstractmethod
-    def save_recommendations(self, recommendations: list['Recommendation']) -> list[str]:
+    def save_recommendations(self, recommendations: list['Recommendation']) -> list[UUID]:
         """
         Save multiple recommendation records to the database.
         
@@ -66,7 +67,7 @@ class RecommendationRepository(ABC):
         pass
 
     @abstractmethod
-    def get_recommendation_by_id(self, recommendation_id: str) -> dict[str, Any] | None:
+    def get_recommendation_by_id(self, recommendation_id: UUID | str) -> dict[str, Any] | None:
         """
         Retrieve a recommendation by its ID.
         
@@ -79,7 +80,7 @@ class RecommendationRepository(ABC):
         pass
 
     @abstractmethod
-    def get_recommendations_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+    def get_recommendations_by_query_id(self, query_id: UUID | str) -> list[dict[str, Any]]:
         """
         Retrieve all recommendations for a query.
         
@@ -96,7 +97,7 @@ class AnnotationRepository(ABC):
     """Abstract repository for annotation operations."""
 
     @abstractmethod
-    def save_annotation(self, annotation: 'Annotation') -> str:
+    def save_annotation(self, annotation: 'Annotation') -> UUID:
         """
         Save an annotation record to the database.
         
@@ -109,7 +110,7 @@ class AnnotationRepository(ABC):
         pass
 
     @abstractmethod
-    def save_annotations(self, annotations: list['Annotation']) -> list[str]:
+    def save_annotations(self, annotations: list['Annotation']) -> list[UUID]:
         """
         Save multiple annotation records to the database.
         
@@ -122,7 +123,7 @@ class AnnotationRepository(ABC):
         pass
 
     @abstractmethod
-    def get_annotation_by_id(self, annotation_id: str) -> dict[str, Any] | None:
+    def get_annotation_by_id(self, annotation_id: UUID | str) -> dict[str, Any] | None:
         """
         Retrieve an annotation by its ID.
         
@@ -135,7 +136,7 @@ class AnnotationRepository(ABC):
         pass
 
     @abstractmethod
-    def get_annotations_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+    def get_annotations_by_query_id(self, query_id: UUID | str) -> list[dict[str, Any]]:
         """
         Retrieve all annotations for a query.
         
@@ -152,7 +153,7 @@ class SourceRepository(ABC):
     """Abstract repository for source operations."""
 
     @abstractmethod
-    def save_source(self, source: 'Source') -> str:
+    def save_source(self, source: 'Source') -> UUID:
         """
         Save a source record to the database.
         
@@ -165,7 +166,7 @@ class SourceRepository(ABC):
         pass
 
     @abstractmethod
-    def save_sources(self, sources: list['Source']) -> list[str]:
+    def save_sources(self, sources: list['Source']) -> list[UUID]:
         """
         Save multiple source records to the database.
         
@@ -178,7 +179,7 @@ class SourceRepository(ABC):
         pass
 
     @abstractmethod
-    def get_source_by_id(self, source_id: str) -> dict[str, Any] | None:
+    def get_source_by_id(self, source_id: UUID | str) -> dict[str, Any] | None:
         """
         Retrieve a source by its ID.
         
@@ -191,7 +192,7 @@ class SourceRepository(ABC):
         pass
 
     @abstractmethod
-    def get_sources_by_query_id(self, query_id: str) -> list[dict[str, Any]]:
+    def get_sources_by_query_id(self, query_id: UUID | str) -> list[dict[str, Any]]:
         """
         Retrieve all sources for a query.
         
@@ -208,7 +209,7 @@ class PromptRepository(ABC):
     """Abstract repository for prompt operations."""
 
     @abstractmethod
-    def save_prompt(self, prompt: 'Prompt') -> str:
+    def save_prompt(self, prompt: 'Prompt') -> UUID:
         """
         Save a prompt record to the database.
         
@@ -221,7 +222,7 @@ class PromptRepository(ABC):
         pass
 
     @abstractmethod
-    def save_prompts(self, prompts: list['Prompt']) -> list[str]:
+    def save_prompts(self, prompts: list['Prompt']) -> list[UUID]:
         """
         Save multiple prompt records to the database.
         
@@ -234,7 +235,7 @@ class PromptRepository(ABC):
         pass
 
     @abstractmethod
-    def get_prompt_by_id(self, prompt_id: str) -> dict[str, Any] | None:
+    def get_prompt_by_id(self, prompt_id: UUID | str) -> dict[str, Any] | None:
         """
         Retrieve a prompt by its ID.
         
