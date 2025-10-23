@@ -1,7 +1,7 @@
 # Makefile for Data AI Pipelines
 # Compatible with Linux and macOS
 
-.PHONY: help backup export-csv clean-csv up down logs status
+.PHONY: help backup export-csv clean-csv up down logs status lint
 
 # Default target
 .DEFAULT_GOAL := help
@@ -62,3 +62,7 @@ status: ## Show status of all services
 	@docker compose -f $(COMPOSE_FILE) ps
 
 restart: down up ## Restart all services
+
+lint: ## Run ruff linter with auto-fix
+	@echo "Running ruff linter with auto-fix..."
+	@uv run ruff check --fix .
