@@ -17,12 +17,16 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
+from logging_config import get_logger
+
 from db.models import Prompt
 from db.postgresql import PostgreSQLPromptRepository
 from prompts import (
     PRODUCT_ATTRIBUTE_SYSTEM_PROMPT,
     PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE,
 )
+
+logger = get_logger(__name__)
 
 
 class PromptGeneration(BaseModel):
@@ -40,11 +44,21 @@ def read_attributes_csv(csv_file: Path) -> list[AttributeInput]:
 
     with open(csv_file, newline='', encoding='utf-8') as csvfile:
         reader = csv.DictReader(csvfile)
-        for row in reader:
-            attributes.append(AttributeInput(
-                attribute=row['attribute'],
-                reasoning=row['reasoning']
-            ))
+        for row_num, row in enumerate(reader, 1):
+            try:
+                attributes.append(AttributeInput(
+                    attribute=row['attribute'],
+                    reasoning=row['reasoning']
+                ))
+            except KeyError as e:
+                logger.error("Missing column in CSV file", extra={
+                    "file_path": str(csv_file),
+                    "row_number": row_num,
+                    "missing_column": str(e),
+                    "available_columns": list(row.keys()),
+                    "operation": "csv_parsing_error"
+                })
+                raise
 
     return attributes
 
@@ -63,6 +77,14 @@ def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: Attri
         reasoning=attribute_input.reasoning
     )
 
+    logger.info("Starting OpenAI API call for prompt generation", extra={
+        "attribute": attribute_input.attribute,
+        "product_category": product_category,
+        "num_prompts_requested": num_prompts,
+        "model": "gpt-4o",
+        "operation": "api_call_start"
+    })
+
     response = client.responses.parse(
         model="gpt-4o",
         input=[
@@ -80,6 +102,13 @@ def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: Attri
         temperature=0.7
     )
 
+    logger.info("OpenAI API call completed for prompt generation", extra={
+        "attribute": attribute_input.attribute,
+        "prompts_generated": len(response.output_parsed.prompts),
+        "response_id": response.id,
+        "operation": "api_call_complete"
+    })
+
     return response.output_parsed.prompts
 
 
@@ -90,6 +119,11 @@ def save_prompts(prompts: list[Prompt]):
     db_repo = PostgreSQLPromptRepository()
     try:
         db_repo.save_prompts(prompts)
+        logger.debug("Prompts saved to database", extra={
+            "prompts_count": len(prompts),
+            "attributes": list(set(p.attribute for p in prompts)),
+            "operation": "prompts_save"
+        })
     finally:
         db_repo.close()
 
@@ -117,31 +151,52 @@ def main():
 
     load_dotenv()
 
-    print(f"Starting prompt generation for '{args.product_category}' (generating {args.num_prompts} prompts per attribute)...")
+    logger.info("Starting prompt generation process", extra={
+        "product_category": args.product_category,
+        "prompts_per_attribute": args.num_prompts,
+        "attributes_file": args.attributes_file,
+        "operation": "generation_start"
+    })
 
     # Setup paths
     input_csv = Path(args.attributes_file)
 
     # Validate input file exists
     if not input_csv.exists():
-        print(f"Error: Input file {input_csv} does not exist")
-        print("Please create the input file with columns: attribute, reasoning")
-        print("Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --num-prompts 3")
+        logger.error("Input file not found", extra={
+            "file_path": str(input_csv),
+            "expected_columns": ["attribute", "reasoning"],
+            "operation": "file_validation"
+        })
+        logger.info("Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --num-prompts 3")
         sys.exit(1)
 
     # Initialize OpenAI client
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
 
     # Read attributes from input CSV
-    print(f"Reading attributes from {input_csv}")
+    logger.info("Reading attributes from CSV file", extra={
+        "file_path": str(input_csv),
+        "operation": "csv_read_start"
+    })
     attributes = read_attributes_csv(input_csv)
-    print(f"Found {len(attributes)} attributes to process")
+    logger.info("Attributes loaded successfully", extra={
+        "attributes_count": len(attributes),
+        "attributes": [attr.attribute for attr in attributes],
+        "operation": "csv_read_complete"
+    })
 
     # Generate prompts for each attribute
     all_prompts = []
 
     for i, attr in enumerate(attributes, 1):
-        print(f"\nProcessing attribute {i}/{len(attributes)}: {attr.attribute}")
+        logger.info("Processing attribute", extra={
+            "attribute": attr.attribute,
+            "position": i,
+            "total": len(attributes),
+            "reasoning_preview": attr.reasoning[:100] + "..." if len(attr.reasoning) > 100 else attr.reasoning,
+            "operation": "attribute_processing"
+        })
 
         try:
             generated_prompts = generate_prompts_for_attribute(client, attr, args.product_category, args.num_prompts)
@@ -153,15 +208,34 @@ def main():
                     prompt=prompt_text
                 )
                 all_prompts.append(prompt_model)
-                print(f"  Generated prompt: {prompt_text[:100]}")
+                logger.info("Prompt generated", extra={
+                    "attribute": attr.attribute,
+                    "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+                    "prompt_length": len(prompt_text),
+                    "operation": "prompt_generated"
+                })
 
         except Exception as e:
-            print(f"  Error generating prompts for '{attr.attribute}': {e}")
+            logger.warning("Failed to generate prompts for attribute", extra={
+                "attribute": attr.attribute,
+                "error": str(e),
+                "operation": "prompt_generation_error"
+            })
             continue
 
     # Save all prompts to database
-    print(f"\nSaving {len(all_prompts)} prompts to database")
+    logger.info("Saving generated prompts to database", extra={
+        "total_prompts": len(all_prompts),
+        "attributes_processed": len(set(p.attribute for p in all_prompts)),
+        "operation": "database_save"
+    })
     save_prompts(all_prompts)
+    
+    logger.info("Prompt generation process completed successfully", extra={
+        "total_prompts_generated": len(all_prompts),
+        "product_category": args.product_category,
+        "operation": "generation_complete"
+    })
 
 
 if __name__ == "__main__":

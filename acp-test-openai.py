@@ -10,7 +10,6 @@ ACP Test - Product Recommendation with OpenAI SDK
 """
 
 import argparse
-import logging
 import os
 import time
 import uuid
@@ -19,6 +18,8 @@ from urllib.parse import urlparse
 import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel
+
+from logging_config import get_logger
 
 from db.models import ACPQuery, Annotation, Recommendation, Source
 from db.postgresql import (
@@ -31,7 +32,7 @@ from db.postgresql import (
 )
 from prompts import SHOPPER_ASSISTANT_SYSTEM_PROMPT
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ProductRecommendation(BaseModel):
@@ -131,9 +132,20 @@ def get_prompt_text_by_id(prompt_id: str) -> str:
     """Get prompt text from database by prompt_id using PostgreSQL repository."""
     prompt_repo = PostgreSQLPromptRepository()
     try:
+        logger.debug("Looking up prompt in database", extra={
+            "prompt_id": prompt_id,
+        })
         prompt_model = prompt_repo.get_prompt_by_id(prompt_id)
         if not prompt_model:
+            logger.error("Prompt not found in database", extra={
+                "prompt_id": prompt_id,
+            })
             raise ValueError(f"Prompt with ID {prompt_id} not found in database")
+        
+        logger.debug("Prompt found in database", extra={
+            "prompt_id": prompt_id,
+            "prompt_length": len(prompt_model.prompt),
+        })
         return prompt_model.prompt
     finally:
         prompt_repo.close()
@@ -152,9 +164,17 @@ def save_query(user_query: UserQuery, web_search_tool_config: dict, response):
     try:
         db_repository = PostgreSQLQueryRepository()
         db_repository.save_query(acp_query)
+        logger.debug("Query saved to database", extra={
+            "query_id": user_query.id,
+            "prompt_id": user_query.prompt_id,
+            "response_id": response.id,
+        })
         db_repository.close()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("Failed to save query to database", extra={
+            "query_id": user_query.id,
+            "error": str(e),
+        })
 
 def save_sources(user_query: UserQuery, sources: list[str]):
     """Save web search sources to database"""
@@ -173,6 +193,10 @@ def save_sources(user_query: UserQuery, sources: list[str]):
     db_repo = PostgreSQLSourceRepository()
     try:
         db_repo.save_sources(source_models)
+        logger.debug("Sources saved to database", extra={
+            "query_id": user_query.id,
+            "sources_count": len(source_models),
+        })
     finally:
         db_repo.close()
 
@@ -187,8 +211,12 @@ def save_recommendations(user_query: UserQuery, recommendations: list[ProductRec
         recommendation_models = []
         for rec in recommendations:
             try:
-                # Find or create brand and get its ID
                 brand = brand_repo.find_or_create_by_name(rec.product_brand)
+                logger.debug("Brand processed for recommendation", extra={
+                    "brand_name": rec.product_brand,
+                    "brand_id": brand.id,
+                    "recommendation_rank": rec.rank,
+                })
 
                 recommendation_model = Recommendation.create_new(
                     query_id=user_query.id,
@@ -201,13 +229,22 @@ def save_recommendations(user_query: UserQuery, recommendations: list[ProductRec
                 recommendation_models.append(recommendation_model)
 
             except ValueError as e:
-                logger.error(f"Failed to process brand '{rec.product_brand}' for recommendation {rec.rank}: {e}")
+                logger.error("Failed to process brand for recommendation", extra={
+                    "brand_name": rec.product_brand,
+                    "recommendation_rank": rec.rank,
+                    "error": str(e),
+                })
                 raise ValueError(f"Invalid brand data in recommendation {rec.rank}: {e}") from e
 
         # Save to database
         db_repo = PostgreSQLRecommendationRepository()
         try:
             db_repo.save_recommendations(recommendation_models)
+            logger.debug("Recommendations saved to database", extra={
+                "query_id": user_query.id,
+                "recommendations_count": len(recommendation_models),
+                "brands_processed": list(set(rec.product_brand for rec in recommendations)),
+            })
         finally:
             db_repo.close()
     finally:
@@ -233,6 +270,10 @@ def save_annotations(user_query: UserQuery, annotations: list[URLCitation]):
     db_repo = PostgreSQLAnnotationRepository()
     try:
         db_repo.save_annotations(annotation_models)
+        logger.debug("Annotations saved to database", extra={
+            "query_id": user_query.id,
+            "annotations_count": len(annotation_models),
+        })
     finally:
         db_repo.close()
 
@@ -240,6 +281,11 @@ def save_annotations(user_query: UserQuery, annotations: list[URLCitation]):
 def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple:
     """Configure OpenAI client and run the LLM call."""
     client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
+    
+    logger.info("Starting OpenAI API call", extra={
+        "query_id": user_query.id,
+        "product_category": product_category,
+    })
 
     # Web search tool configuration
     web_search_tool_config = {
@@ -273,43 +319,50 @@ def configure_and_run_llm(product_category: str, user_query: UserQuery) -> tuple
         temperature=0.7,
         tool_choice="required"
     )
+    
+    logger.info("OpenAI API call completed", extra={
+        "query_id": user_query.id,
+        "response_id": response.id,
+        "response_status": response.status
+    })
 
     return response, web_search_tool_config
 
-def print_results(user_query: UserQuery, response, product_recommendations: ProductRecommendations, sources: list[str], annotations: list[URLCitation]):
-    """Print all results to console."""
-    print(f"Query ID: {user_query.id}")
-    print(f"Query: {user_query.query}")
+def log_results(user_query: UserQuery, response, product_recommendations: ProductRecommendations, sources: list[str], annotations: list[URLCitation]):
+    """Log all results with structured data."""
+    logger.info("Query completed successfully", extra={
+        "query_id": user_query.id,
+        "query_text": user_query.query,
+        "response_id": response.id,
+        "response_status": response.status,
+        "recommendations_count": len(product_recommendations.recommendations),
+        "sources_count": len(sources),
+        "annotations_count": len(annotations),
+    })
 
-    print("="*70)
-    print(f"Response ID: {response.id}")
-    print(f"Status: {response.status}")
-    print("="*70)
-
-    # Print recommendations
+    # Log recommendations with details
     for rec in product_recommendations.recommendations:
-        print(f"\n{rec.rank}. {rec.product_model}")
-        print(f"   Brand: {rec.product_brand}")
-        print(f"   Reason: {rec.reason}")
-        print(f"   Link: {rec.product_link}")
+        logger.info("Product recommendation generated", extra={
+            "query_id": user_query.id,
+            "rank": rec.rank,
+            "product_model": rec.product_model,
+            "product_brand": rec.product_brand,
+            "product_link": rec.product_link,
+        })
 
-    print("\n" + "="*70)
-    print("📚 Web Search Sources")
-    print("="*70)
+    # Log sources summary
+    if sources:
+        logger.info("Web search sources collected", extra={
+            "query_id": user_query.id,
+            "sources_count": len(sources),
+        })
 
-    for i, url in enumerate(sources, 1):
-        print(f"\n[{i}] {url}")
-
-    print("\n" + "="*70)
-    print("📖 Web Search Annotations")
-    print("="*70)
-
-    for i, annotation in enumerate(annotations, 1):
-        print(f"\n[{i}] {annotation.title}")
-        print(f"    URL: {annotation.url}")
-        print(f"    Position: {annotation.start_index}-{annotation.end_index}")
-        ranks_display = ','.join(map(str, annotation.recommendation_ranks)) if annotation.recommendation_ranks else 'Not associated'
-        print(f"    Recommendation Ranks: {ranks_display}")
+    # Log annotations summary
+    if annotations:
+        logger.info("URL annotations processed", extra={
+            "query_id": user_query.id,
+            "annotations_count": len(annotations),
+        })
 
 
 def process_single_query(product_category: str, query: str, prompt_id: str) -> None:
@@ -330,8 +383,8 @@ def process_single_query(product_category: str, query: str, prompt_id: str) -> N
     save_sources(user_query, sources)
     save_annotations(user_query, annotations)
 
-    # Print results
-    print_results(user_query, response, product_recommendations, sources, annotations)
+    # Log results
+    log_results(user_query, response, product_recommendations, sources, annotations)
 
 def main():
     """Main function following the specified order."""
@@ -354,17 +407,34 @@ def main():
     # Get prompt text from database using prompt_id
     try:
         prompt_text = get_prompt_text_by_id(args.prompt_id)
-        print(f"Found prompt: {prompt_text}")
-        print(f"Processing query with prompt ID: {args.prompt_id}")
+        logger.info("Prompt retrieved successfully", extra={
+            "prompt_id": args.prompt_id,
+            "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+        })
+        
+        logger.info("Starting query processing", extra={
+            "product_category": args.product_category,
+            "prompt_id": args.prompt_id,
+        })
 
         process_single_query(args.product_category, prompt_text, args.prompt_id)
-        print("✅ Successfully processed query")
+        logger.info("Query processing completed successfully", extra={
+            "product_category": args.product_category,
+            "prompt_id": args.prompt_id,
+        })
 
     except ValueError as e:
-        print(f"❌ Error: {e}")
+        logger.error("Validation error occurred", extra={
+            "error": str(e),
+            "prompt_id": args.prompt_id,
+        })
         return
     except Exception as e:
-        print(f"❌ Error processing query: {e}")
+        logger.error("Unexpected error during query processing", extra={
+            "error": str(e),
+            "prompt_id": args.prompt_id,
+            "product_category": args.product_category,
+        })
         return
 
 if __name__ == "__main__":

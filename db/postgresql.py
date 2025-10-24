@@ -94,7 +94,7 @@ class PostgreSQLQueryRepository(PostgreSQLBase, QueryRepository):
             with conn.cursor() as cursor:
                 cursor.execute(insert_query, acp_query.to_db_dict())
                 conn.commit()
-                logger.info(f"Saved query with ID: {acp_query.query_id}")
+                logger.debug(f"Saved query with ID: {acp_query.query_id}")
                 return acp_query.query_id
         except Exception as e:
             conn.rollback()
@@ -134,7 +134,7 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
             with conn.cursor() as cursor:
                 cursor.execute(insert_query, recommendation.to_db_dict())
                 conn.commit()
-                logger.info(f"Saved recommendation with ID: {recommendation.recommendation_id}")
+                logger.debug(f"Saved recommendation with ID: {recommendation.recommendation_id}")
                 return recommendation.recommendation_id
         except Exception as e:
             conn.rollback()
@@ -165,7 +165,7 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
                 cursor.executemany(insert_query, recommendation_data)
                 conn.commit()
                 recommendation_ids = [rec.recommendation_id for rec in recommendations]
-                logger.info(f"Saved {len(recommendations)} recommendations")
+                logger.debug(f"Saved {len(recommendations)} recommendations")
                 return recommendation_ids
         except Exception as e:
             conn.rollback()
@@ -219,7 +219,7 @@ class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
             with conn.cursor() as cursor:
                 cursor.execute(insert_query, annotation.to_db_dict())
                 conn.commit()
-                logger.info(f"Saved annotation with ID: {annotation.annotation_id}")
+                logger.debug(f"Saved annotation with ID: {annotation.annotation_id}")
                 return annotation.annotation_id
         except Exception as e:
             conn.rollback()
@@ -250,7 +250,7 @@ class PostgreSQLAnnotationRepository(PostgreSQLBase, AnnotationRepository):
                 cursor.executemany(insert_query, annotation_data)
                 conn.commit()
                 annotation_ids = [ann.annotation_id for ann in annotations]
-                logger.info(f"Saved {len(annotations)} annotations")
+                logger.debug(f"Saved {len(annotations)} annotations")
                 return annotation_ids
         except Exception as e:
             conn.rollback()
@@ -303,7 +303,7 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
             with conn.cursor() as cursor:
                 cursor.execute(insert_query, source.to_db_dict())
                 conn.commit()
-                logger.info(f"Saved source with ID: {source.source_id}")
+                logger.debug(f"Saved source with ID: {source.source_id}")
                 return source.source_id
         except Exception as e:
             conn.rollback()
@@ -332,7 +332,7 @@ class PostgreSQLSourceRepository(PostgreSQLBase, SourceRepository):
                 cursor.executemany(insert_query, source_data)
                 conn.commit()
                 source_ids = [src.source_id for src in sources]
-                logger.info(f"Saved {len(sources)} sources")
+                logger.debug(f"Saved {len(sources)} sources")
                 return source_ids
         except Exception as e:
             conn.rollback()
@@ -390,8 +390,6 @@ class PostgreSQLBrandRepository(PostgreSQLBase, BrandRepository):
         if not brand_name or not brand_name.strip():
             raise ValueError("Brand name cannot be empty or None")
 
-        brand_name = brand_name.strip()
-
         # Try to find existing brand
         brand = self.find_brand_by_name(brand_name)
         if brand:
@@ -415,11 +413,11 @@ class PostgreSQLBrandRepository(PostgreSQLBase, BrandRepository):
                 ) LIMIT 1
             """)
         ]
-
+        
         conn = self._get_connection()
         with conn.cursor() as cursor:
             for query in search_queries:
-                cursor.execute(query, (brand_name,))
+                cursor.execute(query, (brand_name.strip(),))
                 result = cursor.fetchone()
                 if result:
                     return Brand(**dict(result))
@@ -491,7 +489,7 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
             with conn.cursor() as cursor:
                 cursor.execute(insert_query, prompt.to_db_dict())
                 conn.commit()
-                logger.info(f"Saved prompt with ID: {prompt.prompt_id}")
+                logger.debug(f"Saved prompt with ID: {prompt.prompt_id}")
                 return prompt.prompt_id
         except Exception as e:
             conn.rollback()
@@ -520,7 +518,7 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
                 cursor.executemany(insert_query, prompt_data)
                 conn.commit()
                 prompt_ids = [prmt.prompt_id for prmt in prompts]
-                logger.info(f"Saved {len(prompts)} prompts")
+                logger.debug(f"Saved {len(prompts)} prompts")
                 return prompt_ids
         except Exception as e:
             conn.rollback()
