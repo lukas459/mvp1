@@ -468,6 +468,67 @@ class PostgreSQLBrandRepository(PostgreSQLBase, BrandRepository):
             result = cursor.fetchone()
             return Brand(**dict(result)) if result else None
 
+    def check_brand_alternative_name(self, brand_id: int, alternative_name: str) -> bool:
+        """Check if an alternative name already exists for a specific brand."""
+        check_query = sql.SQL("""
+            SELECT COUNT(*) FROM brand 
+            WHERE id = %s 
+            AND %s = ANY(alternative_names)
+        """)
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(check_query, (brand_id, alternative_name))
+            result = cursor.fetchone()
+            count = result['count']
+            return count > 0
+
+    def add_alternative_name(self, brand_id: int, alternative_name: str) -> bool:
+        """Add an alternative name to a brand if it doesn't already exist."""
+        # Check if name already exists for this specific brand
+        if self.check_brand_alternative_name(brand_id, alternative_name):
+            logger.debug(f"Alternative name '{alternative_name}' already exists for brand {brand_id}")
+            return False
+
+        logger.debug(f"Proceding to add alternative name '{alternative_name}' to brand {brand_id}")
+        # Add to alternative names
+        update_query = sql.SQL("""
+            UPDATE brand 
+            SET alternative_names = array_append(
+                COALESCE(alternative_names, ARRAY[]::text[]), 
+                %s
+            ),
+            updated_at = NOW()
+            WHERE id = %s
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(update_query, (alternative_name, brand_id))
+                conn.commit()
+                logger.debug(f"Added alternative name '{alternative_name}' to brand {brand_id}")
+                return True
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to add alternative name: {e}")
+            raise
+
+    def delete_brand(self, brand_id: int):
+        """Delete a brand record."""
+        delete_query = sql.SQL("DELETE FROM brand WHERE id = %s")
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(delete_query, (brand_id,))
+                conn.commit()
+                logger.info(f"Deleted brand {brand_id}")
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to delete brand: {e}")
+            raise
+
 
 class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
     """PostgreSQL implementation for saving prompts."""

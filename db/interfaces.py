@@ -275,6 +275,47 @@ class BrandRepository(ABC):
         """
         pass
 
+    @abstractmethod
+    def check_brand_alternative_name(self, brand_id: int, alternative_name: str) -> bool:
+        """
+        Check if an alternative name already exists for a specific brand.
+        
+        Args:
+            brand_id: The brand ID to check
+            alternative_name: The alternative name to check
+            
+        Returns:
+            True if the alternative name already exists for this brand
+        """
+        pass
+
+    @abstractmethod
+    def add_alternative_name(self, brand_id: int, alternative_name: str) -> bool:
+        """
+        Add an alternative name to a brand if it doesn't already exist.
+        
+        Args:
+            brand_id: The brand ID to add alternative name to
+            alternative_name: The alternative name to add
+            
+        Returns:
+            True if added, False if name already exists for this brand
+        """
+        pass
+
+    @abstractmethod
+    def delete_brand(self, brand_id: int):
+        """
+        Delete a brand record.
+        
+        Args:
+            brand_id: The brand ID to delete
+            
+        Raises:
+            Exception: If deletion fails
+        """
+        pass
+
 
 class PromptRepository(ABC):
     """Abstract repository for prompt operations."""
