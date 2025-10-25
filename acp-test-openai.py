@@ -12,19 +12,21 @@ ACP Test - Product Recommendation with OpenAI SDK
 import argparse
 import os
 import time
+import unicodedata
 import uuid
 from urllib.parse import urlparse
 
 import openai
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from logging_config import get_logger
 
-from db.models import ACPQuery, Annotation, Recommendation, Source
+from db.models import ACPQuery, Annotation, Product, Recommendation, Source
 from db.postgresql import (
     PostgreSQLAnnotationRepository,
     PostgreSQLBrandRepository,
+    PostgreSQLProductRepository,
     PostgreSQLPromptRepository,
     PostgreSQLQueryRepository,
     PostgreSQLRecommendationRepository,
@@ -41,6 +43,16 @@ class ProductRecommendation(BaseModel):
     product_brand: str
     product_link: str
     reason: str
+    
+    @field_validator('product_model', 'product_brand', 'product_link', 'reason')
+    @classmethod
+    def sanitize_text_fields(cls, v: str) -> str:
+        if not v:
+            return v
+        # Normalize Unicode to convert compatibility characters like NNBSP to regular spaces
+        normalized = unicodedata.normalize('NFKC', v)
+        # Clean up whitespace
+        return ' '.join(normalized.split())
 
 class ProductRecommendations(BaseModel):
     recommendations: list[ProductRecommendation]
@@ -200,55 +212,133 @@ def save_sources(user_query: UserQuery, sources: list[str]):
     finally:
         db_repo.close()
 
-def save_recommendations(user_query: UserQuery, recommendations: list[ProductRecommendation]):
-    """Save product recommendations to database"""
-
-    # Get brand repository for brand ID lookup/creation
+def find_or_create_product(product_model: str, brand_name: str) -> Product:
+    """Find or create a product in the database."""
     brand_repo = PostgreSQLBrandRepository()
-
+    product_repo = PostgreSQLProductRepository()
+    
     try:
-        # Convert ProductRecommendation to Recommendation domain models
-        recommendation_models = []
-        for rec in recommendations:
-            try:
-                brand = brand_repo.find_or_create_by_name(rec.product_brand)
-                logger.debug("Brand processed for recommendation", extra={
-                    "brand_name": rec.product_brand,
-                    "brand_id": brand.id,
-                    "recommendation_rank": rec.rank,
+        # Find or create brand
+        brand = brand_repo.find_or_create_by_name(brand_name)
+        logger.debug("Brand processed for product lookup", extra={
+            "brand_name": brand_name,
+            "brand_id": brand.id,
+        })
+
+        # Normalize product name and find or create product
+        normalized_name = Product.normalize_name(product_model, brand.name)
+        logger.debug("Product name normalized", extra={
+            "original_name": product_model,
+            "normalized_name": normalized_name,
+            "brand_name": brand.name,
+        })
+
+        # Skip if normalization results in empty string
+        if not normalized_name or not normalized_name.strip():
+            raise ValueError(f"Normalization resulted in empty name for product_model='{product_model}', brand='{brand.name}'")
+
+        # Try to find existing product
+        product = product_repo.find_product_by_name(normalized_name, brand)
+        
+        if product:
+            logger.debug("Found existing product", extra={
+                "product_id": product.id,
+                "product_name": product.name,
+                "product_slug": product.slug,
+            })
+            
+            # Check if we should add the original name as an alternative
+            if not product.matches_any_name(product_model, brand.name):
+                logger.debug("Adding original name as alternative", extra={
+                    "product_id": product.id,
+                    "original_name": product_model,
                 })
+                # Pass the normalized name since add_alternative_name expects pre-normalized input
+                product_repo.add_alternative_name(product.id, normalized_name)
+        else:
+            # Create new product
+            logger.debug("Creating new product", extra={
+                "original_name": product_model,
+                "normalized_name": normalized_name,
+                "brand_name": brand.name,
+            })
+            
+            product = Product.create_new(
+                name=product_model,
+                brand=brand
+            )
+            product_id = product_repo.save_product(product)
+            product.id = product_id
+            
+            logger.debug("Created new product", extra={
+                "product_id": product.id,
+                "product_name": product.name,
+                "product_slug": product.slug,
+            })
 
-                recommendation_model = Recommendation.create_new(
-                    query_id=user_query.id,
-                    rank=rec.rank,
-                    product_model=rec.product_model,
-                    product_brand_id=brand.id,
-                    product_link=rec.product_link,
-                    reason=rec.reason
-                )
-                recommendation_models.append(recommendation_model)
+        return product
+        
+    finally:
+        brand_repo.close()
+        product_repo.close()
 
-            except ValueError as e:
-                logger.error("Failed to process brand for recommendation", extra={
-                    "brand_name": rec.product_brand,
-                    "recommendation_rank": rec.rank,
-                    "error": str(e),
-                })
-                raise ValueError(f"Invalid brand data in recommendation {rec.rank}: {e}") from e
+def save_recommendations(user_query: UserQuery, recommendations: list[ProductRecommendation]):
+    """Save product recommendations to database with product_id lookup"""
 
-        # Save to database
-        db_repo = PostgreSQLRecommendationRepository()
+    # Convert ProductRecommendation to Recommendation domain models
+    recommendation_models = []
+    
+    for rec in recommendations:
         try:
+            # Find or create the product (which also handles brand creation)
+            product = find_or_create_product(rec.product_model, rec.product_brand)
+            
+            logger.debug("Product processed for recommendation", extra={
+                "product_id": product.id,
+                "product_name": product.name,
+                "brand_id": product.brand_id,
+                "recommendation_rank": rec.rank,
+            })
+
+            # Create recommendation with product_id
+            recommendation_model = Recommendation.create_new(
+                query_id=user_query.id,
+                rank=rec.rank,
+                product_model=rec.product_model,
+                product_brand_id=product.brand_id,
+                product_link=rec.product_link,
+                reason=rec.reason,
+                product_id=product.id
+            )
+            recommendation_models.append(recommendation_model)
+
+        except ValueError as e:
+            logger.error("Failed to process recommendation", extra={
+                "brand_name": rec.product_brand,
+                "product_model": rec.product_model,
+                "recommendation_rank": rec.rank,
+                "error": str(e),
+            })
+            # Skip this recommendation but continue with others
+            continue
+
+    # Save to database
+    db_repo = PostgreSQLRecommendationRepository()
+    try:
+        if recommendation_models:
             db_repo.save_recommendations(recommendation_models)
             logger.debug("Recommendations saved to database", extra={
                 "query_id": user_query.id,
                 "recommendations_count": len(recommendation_models),
                 "brands_processed": list(set(rec.product_brand for rec in recommendations)),
+                "products_processed": len(recommendation_models),
             })
-        finally:
-            db_repo.close()
+        else:
+            logger.warning("No valid recommendations to save", extra={
+                "query_id": user_query.id,
+            })
     finally:
-        brand_repo.close()
+        db_repo.close()
 
 def save_annotations(user_query: UserQuery, annotations: list[URLCitation]):
     """Save URL annotations to database"""

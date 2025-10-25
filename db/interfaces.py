@@ -317,6 +317,72 @@ class BrandRepository(ABC):
         pass
 
 
+class ProductRepository(ABC):
+    """Abstract repository for product operations."""
+
+    @abstractmethod
+    def save_product(self, product: 'Product') -> int:
+        """
+        Save a product record to the database.
+        
+        Args:
+            product: Product model instance
+            
+        Returns:
+            The ID of the saved product
+        """
+        pass
+
+    @abstractmethod
+    def get_product_by_slug(self, slug: str, brand: 'Brand') -> Union['Product', None]:
+        """
+        Retrieve a product by exact slug and brand.
+        
+        Args:
+            slug: The exact normalized product slug
+            brand: The Brand model instance containing ID and name
+            
+        Returns:
+            Product model instance or None if not found
+        """
+        pass
+
+    @abstractmethod
+    def find_product_by_name(self, normalized_name: str, brand: 'Brand') -> Union['Product', None]:
+        """
+        Find a product by normalized name using smart matching.
+        
+        This method expects the name to already be normalized (brand name removed,
+        parentheses stripped, gender terms removed, etc.) and searches across:
+        1. Exact slug match (generated from normalized name)
+        2. Exact name match (case-insensitive)
+        3. Alternative names match
+        4. Normalized comparison of input against all stored names
+        
+        Args:
+            normalized_name: The already normalized product name to search for
+            brand: The Brand model instance containing ID and name
+            
+        Returns:
+            Product model instance or None if not found
+        """
+        pass
+
+    @abstractmethod
+    def add_alternative_name(self, product_id: int, alternative_name: str) -> bool:
+        """
+        Add an alternative name to a product if it doesn't already exist.
+        
+        Args:
+            product_id: The product ID to add alternative name to
+            alternative_name: The alternative name to add
+            
+        Returns:
+            True if added, False if name already exists for this product
+        """
+        pass
+
+
 class PromptRepository(ABC):
     """Abstract repository for prompt operations."""
 

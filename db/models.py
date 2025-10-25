@@ -6,29 +6,130 @@ import time
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-class ACPQuery(BaseModel):
+# Common model configuration used across all models
+COMMON_MODEL_CONFIG = ConfigDict(
+    validate_assignment=True,
+    use_enum_values=True,
+    extra="forbid",
+    str_strip_whitespace=True
+)
+
+
+def uuid_field(description: str, **kwargs) -> Field:
+    """Factory function for UUID fields with consistent validation."""
+    return Field(..., description=description, **kwargs)
+
+
+def uuid_validator(field_name: str):
+    """Factory function for UUID validators."""
+    @field_validator(field_name)
+    @classmethod
+    def validate_uuid_field(cls, v: UUID | str) -> UUID:
+        f"""Validate {field_name} is a valid UUID format."""
+        if isinstance(v, UUID):
+            return v
+        try:
+            return UUID(v)
+        except ValueError:
+            raise ValueError(f"{field_name} must be a valid UUID")
+    
+    return validate_uuid_field
+
+
+def url_validator(field_name: str):
+    """Factory function for URL validators."""
+    @field_validator(field_name)
+    @classmethod
+    def validate_url_field(cls, v: str) -> str:
+        f"""Validate {field_name} is a valid URL format."""
+        if not v.startswith(('http://', 'https://')):
+            raise ValueError(f"{field_name} must be a valid URL starting with http:// or https://")
+        return v
+    
+    return validate_url_field
+
+
+class AuditTimestampMixin:
+    """Mixin class that provides audit timestamp functionality."""
+    
+    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
+    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
+
+    @model_validator(mode='after')
+    def validate_audit_timestamps(self):
+        """Validate audit timestamp relationships."""
+        try:
+            # Get current time
+            now = datetime.now()
+            
+            # Convert to naive datetime for comparison if needed
+            def make_naive(dt):
+                if dt.tzinfo is not None:
+                    return dt.replace(tzinfo=None)
+                return dt
+            
+            created_at = make_naive(self.created_at)
+            updated_at = make_naive(self.updated_at)
+
+            # Ensure created_at is not significantly in the future (allow 1 minute tolerance)
+            if (created_at - now).total_seconds() > 60:
+                raise ValueError("created_at cannot be in the future")
+
+            # Ensure updated_at >= created_at
+            if updated_at < created_at:
+                raise ValueError("updated_at cannot be before created_at")
+
+        except (TypeError, AttributeError):
+            # If there are timezone comparison issues, skip validation
+            # This maintains backward compatibility
+            pass
+
+        return self
+
+
+class BaseDBModel(BaseModel, AuditTimestampMixin):
+    """Base model class with common functionality for all database models."""
+    
+    model_config: ClassVar[ConfigDict] = COMMON_MODEL_CONFIG
+
+    def to_db_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for database insertion."""
+        return self.model_dump()
+
+    def to_csv_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for CSV writing."""
+        data = self.model_dump()
+        # Convert None values to empty strings for CSV
+        for key, value in data.items():
+            if value is None:
+                data[key] = ''
+            elif isinstance(value, datetime):
+                # Skip datetime fields for CSV (not in original CSV structure)
+                continue
+
+        # Remove audit fields that weren't in original CSV
+        data.pop('created_at', None)
+        data.pop('updated_at', None)
+
+        return data
+
+
+class ACPQuery(BaseDBModel):
     """
     Primary domain model for ACP queries.
     This is the first-class citizen - all operations flow through this model.
     """
 
-    model_config = ConfigDict(
-        validate_assignment=True,
-        use_enum_values=True,
-        extra="forbid",
-        str_strip_whitespace=True
-    )
-
     # Core required fields
-    query_id: UUID = Field(..., description="Unique identifier for the query")
+    query_id: UUID = uuid_field("Unique identifier for the query")
     timestamp: int = Field(..., description="Unix timestamp when query was created", gt=0)
-    prompt_id: UUID = Field(..., description="Foreign key reference to prompts table")
+    prompt_id: UUID = uuid_field("Foreign key reference to prompts table")
 
     # Location and context fields
     openai_websearch_tool_user_location_city: str | None = Field(None, max_length=255)
@@ -46,20 +147,9 @@ class ACPQuery(BaseModel):
     openai_model: str | None = Field(None, max_length=100, description="OpenAI model used")
     openai_temperature: Decimal | None = Field(None, description="Temperature parameter used", ge=0, le=2)
 
-    # Audit fields
-    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
-    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
-
-    @field_validator('query_id')
-    @classmethod
-    def validate_query_id(cls, v: UUID | str) -> UUID:
-        """Validate query_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("query_id must be a valid UUID")
+    # UUID validators
+    validate_query_id = uuid_validator('query_id')
+    validate_prompt_id = uuid_validator('prompt_id')
 
     @field_validator('openai_status')
     @classmethod
@@ -82,32 +172,6 @@ class ACPQuery(BaseModel):
         if len(v) != 2 or not v.isalpha():
             raise ValueError("Country code must be 2 letter ISO code (e.g., 'US', 'CA')")
         return v.upper()
-
-    @model_validator(mode='after')
-    def validate_timestamps(self) -> 'ACPQuery':
-        """Validate timestamp relationships."""
-        now = datetime.now()
-
-        # Ensure created_at is not in the future
-        if self.created_at > now:
-            raise ValueError("created_at cannot be in the future")
-
-        # Ensure updated_at >= created_at
-        if self.updated_at < self.created_at:
-            raise ValueError("updated_at cannot be before created_at")
-
-        return self
-
-    @field_validator('prompt_id')
-    @classmethod
-    def validate_prompt_id(cls, v: UUID | str) -> UUID:
-        """Validate prompt_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("prompt_id must be a valid UUID")
 
     @classmethod
     def create_new(
@@ -194,10 +258,6 @@ class ACPQuery(BaseModel):
             openai_temperature=safe_decimal(getattr(openai_response, 'temperature', None))
         )
 
-    def to_db_dict(self) -> dict[str, Any]:
-        """Convert to dictionary suitable for database insertion."""
-        return self.model_dump()
-
     def to_csv_dict(self) -> dict[str, Any]:
         """Convert to dictionary suitable for CSV writing."""
         data = self.model_dump()
@@ -227,76 +287,26 @@ class ACPQuery(BaseModel):
         return self.model_copy(update=updates)
 
 
-class Recommendation(BaseModel):
+class Recommendation(BaseDBModel):
     """
     Primary domain model for product recommendations.
     This is the main entity for recommendation operations.
     """
 
-    model_config = ConfigDict(
-        validate_assignment=True,
-        use_enum_values=True,
-        extra="forbid",
-        str_strip_whitespace=True
-    )
-
     # Core required fields
-    recommendation_id: UUID = Field(..., description="Unique identifier for the recommendation")
-    query_id: UUID = Field(..., description="Foreign key to the query that generated this recommendation")
+    recommendation_id: UUID = uuid_field("Unique identifier for the recommendation")
+    query_id: UUID = uuid_field("Foreign key to the query that generated this recommendation")
     rank: int = Field(..., description="Rank/position of this recommendation (1-based)", ge=1, le=100)
     product_model: str = Field(..., description="Product model name", min_length=1, max_length=500)
     product_brand_id: int = Field(..., description="Foreign key to the brand table", gt=0)
+    product_id: int | None = Field(None, description="Foreign key to the product table", gt=0)
     product_link: str = Field(..., description="Link to the product", min_length=1)
     reason: str = Field(..., description="Reason for the recommendation", min_length=1)
 
-    # Audit fields
-    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
-    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
-
-    @field_validator('recommendation_id')
-    @classmethod
-    def validate_recommendation_id(cls, v: UUID | str) -> UUID:
-        """Validate recommendation_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("recommendation_id must be a valid UUID")
-
-    @field_validator('query_id')
-    @classmethod
-    def validate_query_id(cls, v: UUID | str) -> UUID:
-        """Validate query_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("query_id must be a valid UUID")
-
-    @field_validator('product_link')
-    @classmethod
-    def validate_product_link(cls, v: str) -> str:
-        """Validate product_link is a valid URL format."""
-        if not v.startswith(('http://', 'https://')):
-            raise ValueError("product_link must be a valid URL starting with http:// or https://")
-        return v
-
-    @model_validator(mode='after')
-    def validate_timestamps(self) -> 'Recommendation':
-        """Validate timestamp relationships."""
-        now = datetime.now()
-
-        # Ensure created_at is not in the future
-        if self.created_at > now:
-            raise ValueError("created_at cannot be in the future")
-
-        # Ensure updated_at >= created_at
-        if self.updated_at < self.created_at:
-            raise ValueError("updated_at cannot be before created_at")
-
-        return self
+    # Validators
+    validate_recommendation_id = uuid_validator('recommendation_id')
+    validate_query_id = uuid_validator('query_id')
+    validate_product_link = url_validator('product_link')
 
     @classmethod
     def create_new(
@@ -307,6 +317,7 @@ class Recommendation(BaseModel):
         product_brand_id: int,
         product_link: str,
         reason: str,
+        product_id: int | None = None,
         recommendation_id: UUID | str | None = None,
         **kwargs
     ) -> 'Recommendation':
@@ -320,6 +331,7 @@ class Recommendation(BaseModel):
             product_brand_id: ID of the brand from the brand table
             product_link: URL link to the product
             reason: Reason for the recommendation
+            product_id: Optional ID of the product from the product table
             recommendation_id: Optional UUID string, generates new one if not provided
             **kwargs: Additional fields for the recommendation
         
@@ -332,14 +344,11 @@ class Recommendation(BaseModel):
             rank=rank,
             product_model=product_model,
             product_brand_id=product_brand_id,
+            product_id=product_id,
             product_link=product_link,
             reason=reason,
             **kwargs
         )
-
-    def to_db_dict(self) -> dict[str, Any]:
-        """Convert to dictionary suitable for database insertion."""
-        return self.model_dump()
 
     def to_csv_dict(self) -> dict[str, Any]:
         """Convert to dictionary suitable for CSV writing."""
@@ -359,61 +368,25 @@ class Recommendation(BaseModel):
         return data
 
 
-class Annotation(BaseModel):
+class Annotation(BaseDBModel):
     """
     Primary domain model for URL annotations/citations.
     Represents web search citations found in the response.
     """
 
-    model_config = ConfigDict(
-        validate_assignment=True,
-        use_enum_values=True,
-        extra="forbid",
-        str_strip_whitespace=True
-    )
-
     # Core required fields
-    annotation_id: UUID = Field(..., description="Unique identifier for the annotation")
-    query_id: UUID = Field(..., description="Foreign key to the query that generated this annotation")
+    annotation_id: UUID = uuid_field("Unique identifier for the annotation")
+    query_id: UUID = uuid_field("Foreign key to the query that generated this annotation")
     title: str | None = Field(None, description="Title of the cited content", max_length=500)
     url: str = Field(..., description="URL of the citation", min_length=1)
     start_index: int = Field(..., description="Start position in the text", ge=0)
     end_index: int = Field(..., description="End position in the text", gt=0)
     recommendation_ranks: list[int] = Field(default_factory=list, description="List of recommendation ranks this annotation is associated with")
 
-    # Audit fields
-    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
-    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
-
-    @field_validator('annotation_id')
-    @classmethod
-    def validate_annotation_id(cls, v: UUID | str) -> UUID:
-        """Validate annotation_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("annotation_id must be a valid UUID")
-
-    @field_validator('query_id')
-    @classmethod
-    def validate_query_id(cls, v: UUID | str) -> UUID:
-        """Validate query_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("query_id must be a valid UUID")
-
-    @field_validator('url')
-    @classmethod
-    def validate_url(cls, v: str) -> str:
-        """Validate url is a valid URL format."""
-        if not v.startswith(('http://', 'https://')):
-            raise ValueError("url must be a valid URL starting with http:// or https://")
-        return v
+    # Validators
+    validate_annotation_id = uuid_validator('annotation_id')
+    validate_query_id = uuid_validator('query_id')
+    validate_url = url_validator('url')
 
     @field_validator('recommendation_ranks')
     @classmethod
@@ -426,22 +399,13 @@ class Annotation(BaseModel):
 
     @model_validator(mode='after')
     def validate_indices_and_timestamps(self) -> 'Annotation':
-        """Validate index relationships and timestamps."""
+        """Validate index relationships and call parent timestamp validation."""
         # Ensure end_index > start_index
         if self.end_index <= self.start_index:
             raise ValueError("end_index must be greater than start_index")
 
-        now = datetime.now()
-
-        # Ensure created_at is not in the future
-        if self.created_at > now:
-            raise ValueError("created_at cannot be in the future")
-
-        # Ensure updated_at >= created_at
-        if self.updated_at < self.created_at:
-            raise ValueError("updated_at cannot be before created_at")
-
-        return self
+        # Call parent validation for timestamps
+        return super().validate_audit_timestamps()
 
     @classmethod
     def create_new(
@@ -508,73 +472,22 @@ class Annotation(BaseModel):
         return data
 
 
-class Source(BaseModel):
+class Source(BaseDBModel):
     """
     Primary domain model for web search sources.
     Represents URLs discovered during web search operations.
     """
 
-    model_config = ConfigDict(
-        validate_assignment=True,
-        use_enum_values=True,
-        extra="forbid",
-        str_strip_whitespace=True
-    )
-
     # Core required fields
-    source_id: UUID = Field(..., description="Unique identifier for the source")
-    query_id: UUID = Field(..., description="Foreign key to the query that generated this source")
+    source_id: UUID = uuid_field("Unique identifier for the source")
+    query_id: UUID = uuid_field("Foreign key to the query that generated this source")
     source_position: int = Field(..., description="Position/order of this source in results", ge=1)
     url: str = Field(..., description="URL of the source", min_length=1)
 
-    # Audit fields
-    created_at: datetime = Field(default_factory=datetime.now, description="Record creation timestamp")
-    updated_at: datetime = Field(default_factory=datetime.now, description="Record last update timestamp")
-
-    @field_validator('source_id')
-    @classmethod
-    def validate_source_id(cls, v: UUID | str) -> UUID:
-        """Validate source_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("source_id must be a valid UUID")
-
-    @field_validator('query_id')
-    @classmethod
-    def validate_query_id(cls, v: UUID | str) -> UUID:
-        """Validate query_id is a valid UUID format."""
-        if isinstance(v, UUID):
-            return v
-        try:
-            return UUID(v)
-        except ValueError:
-            raise ValueError("query_id must be a valid UUID")
-
-    @field_validator('url')
-    @classmethod
-    def validate_url(cls, v: str) -> str:
-        """Validate url is a valid URL format."""
-        if not v.startswith(('http://', 'https://')):
-            raise ValueError("url must be a valid URL starting with http:// or https://")
-        return v
-
-    @model_validator(mode='after')
-    def validate_timestamps(self) -> 'Source':
-        """Validate timestamp relationships."""
-        now = datetime.now()
-
-        # Ensure created_at is not in the future
-        if self.created_at > now:
-            raise ValueError("created_at cannot be in the future")
-
-        # Ensure updated_at >= created_at
-        if self.updated_at < self.created_at:
-            raise ValueError("updated_at cannot be before created_at")
-
-        return self
+    # Validators
+    validate_source_id = uuid_validator('source_id')
+    validate_query_id = uuid_validator('query_id')
+    validate_url = url_validator('url')
 
     @classmethod
     def create_new(
@@ -606,10 +519,6 @@ class Source(BaseModel):
             **kwargs
         )
 
-    def to_db_dict(self) -> dict[str, Any]:
-        """Convert to dictionary suitable for database insertion."""
-        return self.model_dump()
-
     def to_csv_dict(self) -> dict[str, Any]:
         """Convert to dictionary suitable for CSV writing."""
         from urllib.parse import urlparse
@@ -632,26 +541,17 @@ class Source(BaseModel):
         return csv_data
 
 
-class Brand(BaseModel):
+class Brand(BaseDBModel):
     """
     Primary domain model for product brands.
     
     This model represents a brand with normalized naming and alternative names for deduplication.
     """
 
-    model_config = ConfigDict(
-        validate_assignment=True,
-        use_enum_values=True,
-        extra="forbid",
-        str_strip_whitespace=True
-    )
-
-    id: int = Field(..., description="Auto-incrementing internal brand ID", gt=0)
+    id: int = Field(..., description="Auto-incrementing internal brand ID", ge=0)
     slug: str = Field(..., description="URL-friendly brand identifier", min_length=1, max_length=255)
     name: str = Field(..., description="Friendly brand name", min_length=1, max_length=255)
     alternative_names: list[str] = Field(default_factory=list, description="Alternative names for matching and deduplication")
-    created_at: datetime = Field(default_factory=datetime.now, description="When the brand was created")
-    updated_at: datetime = Field(default_factory=datetime.now, description="When the brand was last updated")
 
     @field_validator('alternative_names', mode='before')
     @classmethod
@@ -706,20 +606,223 @@ class Brand(BaseModel):
         return data
 
 
-class Prompt(BaseModel):
+class Product(BaseDBModel):
+    """
+    Primary domain model for products.
+    
+    This model represents a product with normalized slug, readable name, alternative names,
+    and brand reference. Follows the same pattern as Brand table.
+    """
+
+    id: int = Field(..., description="Auto-incrementing internal product ID", ge=0)
+    slug: str = Field(..., description="Normalized product identifier", min_length=1, max_length=255)
+    name: str = Field(..., description="Readable product name", min_length=1, max_length=255)
+    alternative_names: list[str] = Field(default_factory=list, description="Alternative readable names for matching and deduplication")
+    brand_id: int = Field(..., description="Foreign key reference to brand table", gt=0)
+
+    @field_validator('alternative_names', mode='before')
+    @classmethod
+    def handle_none_alternative_names(cls, v):
+        """Handle None values from database for alternative_names."""
+        return v if v is not None else []
+
+    @field_validator('slug')
+    @classmethod
+    def validate_slug(cls, v: str) -> str:
+        """Validate slug is normalized format."""
+        if not v.replace('-', '').replace('_', '').replace(' ', '').isalnum():
+            raise ValueError("slug must contain only alphanumeric characters, hyphens, underscores, and spaces")
+        return v.lower()
+
+    @staticmethod
+    def normalize_name(name: str, brand_name: str) -> str:
+        """
+        Normalize product name for smart matching while preserving case.
+        
+        Applies the following transformations:
+        1. Strip and normalize whitespace
+        2. Remove brand name from beginning if present (full match)
+        3. Remove parenthetical comments: "Altra Lone Peak 9 (or Experience Wild 2)" -> "Altra Lone Peak 9"
+        4. Remove gender specifics: "Men's", "Women's", "Woman's", etc.
+        5. Remove everything after '/' (after removing parentheses)
+        
+        NOTE: This preserves the original case for display purposes.
+        Use .lower() when comparing for matching.
+        
+        Args:
+            name: Raw product name to normalize
+            brand_name: Brand name to remove from beginning of product name
+            
+        Returns:
+            Normalized name preserving original case
+        """
+        import re
+        
+        if not name:
+            return ""
+        
+        # Step 1: Strip and normalize whitespace
+        normalized = name.strip()
+        
+        # Step 2: Remove brand name from beginning if present (case insensitive full match)
+        if brand_name and brand_name.strip():
+            brand_pattern = re.escape(brand_name.strip())
+            # Match brand name at the beginning, followed by space or end of string
+            normalized = re.sub(rf'^{brand_pattern}\s+', '', normalized, flags=re.IGNORECASE)
+        
+        # Step 3: Remove parenthetical comments
+        # Remove anything in parentheses including the parentheses
+        normalized = re.sub(r'\s*\([^)]*\)', '', normalized)
+        
+        # Step 4: Remove gender specifics (case insensitive)
+        # Remove "Men's", "Women's", "Woman's", "Mens", "Womens", etc.
+        gender_patterns = [
+            r'\b(?:men\'?s?|women\'?s?|woman\'?s?)\s+',  # At start of words
+            r'\s+(?:men\'?s?|women\'?s?|woman\'?s?)\b',  # At end of words
+        ]
+        for pattern in gender_patterns:
+            normalized = re.sub(pattern, ' ', normalized, flags=re.IGNORECASE)
+        
+        # Step 5: Remove everything after '/' 
+        if '/' in normalized:
+            normalized = normalized.split('/')[0]
+        
+        # Final cleanup - normalize whitespace but preserve case
+        normalized = re.sub(r'\s+', ' ', normalized).strip()
+        
+        return normalized
+
+    @staticmethod
+    def generate_slug(name: str) -> str:
+        """
+        Generate a URL-friendly slug from a name.
+        
+        Args:
+            name: Name to convert to slug (should be pre-normalized)
+            
+        Returns:
+            Slug-friendly string (lowercase, hyphens instead of spaces)
+        """
+        import re
+        
+        if not name:
+            return ""
+        
+        # Convert to lowercase and replace spaces with hyphens
+        slug = name.lower().strip()
+        slug = re.sub(r'[^\w\s-]', '', slug)  # Remove special chars except spaces and hyphens
+        slug = re.sub(r'\s+', '-', slug)  # Replace spaces with hyphens
+        slug = re.sub(r'-+', '-', slug)  # Collapse multiple hyphens
+        slug = slug.strip('-')  # Remove leading/trailing hyphens
+        
+        return slug
+
+    def matches_normalized_name(self, other_name: str, brand_name: str) -> bool:
+        """
+        Check if this product matches another name using normalized comparison.
+        
+        Args:
+            other_name: Name to compare against
+            brand_name: Brand name for normalization context
+            
+        Returns:
+            True if the normalized names match (case-insensitive)
+        """
+        self_normalized = self.normalize_name(self.name, brand_name).lower()
+        other_normalized = self.normalize_name(other_name, brand_name).lower()
+        return self_normalized == other_normalized
+
+    def matches_any_name(self, other_name: str, brand_name: str) -> bool:
+        """
+        Check if this product matches another name using any of its names (main name or alternatives).
+        
+        Args:
+            other_name: Name to compare against
+            brand_name: Brand name for normalization context
+            
+        Returns:
+            True if any normalized name matches (case-insensitive)
+        """
+        other_normalized = self.normalize_name(other_name, brand_name).lower()
+        
+        # Check main name
+        if self.normalize_name(self.name, brand_name).lower() == other_normalized:
+            return True
+        
+        # Check alternative names
+        for alt_name in self.alternative_names:
+            if self.normalize_name(alt_name, brand_name).lower() == other_normalized:
+                return True
+        
+        return False
+
+    @classmethod
+    def create_new(
+        cls,
+        name: str,
+        brand: 'Brand',
+        slug: str | None = None,
+        alternative_names: list[str] | None = None,
+        product_id: int | None = None,
+        **kwargs
+    ) -> 'Product':
+        """
+        Factory method to create a new Product with proper defaults.
+        
+        Args:
+            name: Readable product name
+            brand: Brand model instance containing ID and name
+            slug: Optional normalized identifier, generated from name if not provided
+            alternative_names: Optional list of alternative readable names
+            product_id: Optional product ID (for existing products)
+            **kwargs: Additional fields for the product
+        
+        Returns:
+            Validated Product instance
+        """
+        # Normalize the name first and generate slug if not provided
+        normalized_name = cls.normalize_name(name, brand.name)
+        if slug is None:
+            slug = cls.generate_slug(normalized_name)
+        
+        # Prepare alternative names list
+        alt_names = list(alternative_names) if alternative_names else []
+        
+        # Add original name as alternative if it's different from normalized name
+        if name.strip() != normalized_name and name.strip() not in alt_names:
+            alt_names.append(name.strip())
+        
+        return cls(
+            id=product_id or 0,  # Will be set by database
+            slug=slug,
+            name=normalized_name,  # Use normalized name for storage
+            alternative_names=alt_names,
+            brand_id=brand.id,
+            **kwargs
+        )
+
+    def to_db_dict(self) -> dict[str, Any]:
+        """Convert to dictionary suitable for database insertion."""
+        data = self.model_dump()
+        # Remove id if it's 0 (new record)
+        if data.get('id') == 0:
+            data.pop('id')
+        return data
+
+
+class Prompt(BaseDBModel):
     """
     Primary domain model for generated prompts.
     
     This model represents a single consumer-friendly prompt generated from a product attribute.
     """
 
-    prompt_id: UUID = Field(..., description="Unique identifier for the prompt")
+    prompt_id: UUID = uuid_field("Unique identifier for the prompt")
     attribute: str = Field(..., description="Product attribute this prompt is for", min_length=1, max_length=500)
     prompt: str = Field(..., description="Generated consumer-friendly prompt", min_length=1)
-    created_at: datetime = Field(default_factory=datetime.now, description="When the prompt was created")
-    updated_at: datetime = Field(default_factory=datetime.now, description="When the prompt was last updated")
 
-    # UUID field automatically validates UUID format
+    # Validators
+    validate_prompt_id = uuid_validator('prompt_id')
 
     @classmethod
     def create_new(
@@ -747,10 +850,6 @@ class Prompt(BaseModel):
             prompt=prompt,
             **kwargs
         )
-
-    def to_db_dict(self) -> dict[str, Any]:
-        """Convert to dictionary suitable for database insertion."""
-        return self.model_dump()
 
     def to_csv_dict(self) -> dict[str, Any]:
         """Convert to dictionary suitable for CSV writing."""

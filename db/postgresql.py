@@ -14,12 +14,13 @@ from psycopg.rows import dict_row
 from .interfaces import (
     AnnotationRepository,
     BrandRepository,
+    ProductRepository,
     PromptRepository,
     QueryRepository,
     RecommendationRepository,
     SourceRepository,
 )
-from .models import ACPQuery, Annotation, Brand, Prompt, Recommendation, Source
+from .models import ACPQuery, Annotation, Brand, Product, Prompt, Recommendation, Source
 
 logger = logging.getLogger(__name__)
 
@@ -120,11 +121,11 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
         insert_query = sql.SQL("""
             INSERT INTO recommendations (
                 recommendation_id, query_id, rank, product_model,
-                product_brand_id, product_link, reason,
+                product_brand_id, product_id, product_link, reason,
                 created_at, updated_at
             ) VALUES (
                 %(recommendation_id)s, %(query_id)s, %(rank)s, %(product_model)s,
-                %(product_brand_id)s, %(product_link)s, %(reason)s,
+                %(product_brand_id)s, %(product_id)s, %(product_link)s, %(reason)s,
                 %(created_at)s, %(updated_at)s
             )
         """)
@@ -149,11 +150,11 @@ class PostgreSQLRecommendationRepository(PostgreSQLBase, RecommendationRepositor
         insert_query = sql.SQL("""
             INSERT INTO recommendations (
                 recommendation_id, query_id, rank, product_model,
-                product_brand_id, product_link, reason,
+                product_brand_id, product_id, product_link, reason,
                 created_at, updated_at
             ) VALUES (
                 %(recommendation_id)s, %(query_id)s, %(rank)s, %(product_model)s,
-                %(product_brand_id)s, %(product_link)s, %(reason)s,
+                %(product_brand_id)s, %(product_id)s, %(product_link)s, %(reason)s,
                 %(created_at)s, %(updated_at)s
             )
         """)
@@ -611,3 +612,149 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
             cursor.execute(select_query, (attribute,))
             results = cursor.fetchall()
             return [dict(result) for result in results]
+
+
+class PostgreSQLProductRepository(PostgreSQLBase, ProductRepository):
+    """PostgreSQL implementation for product operations."""
+
+
+    def save_product(self, product: Product) -> int:
+        """Save a product record to PostgreSQL."""
+        insert_query = sql.SQL("""
+            INSERT INTO product (
+                slug, name, alternative_names, brand_id, created_at, updated_at
+            ) VALUES (
+                %(slug)s, %(name)s, %(alternative_names)s, %(brand_id)s, %(created_at)s, %(updated_at)s
+            )
+            RETURNING id
+        """)
+
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(insert_query, product.to_db_dict())
+                result = cursor.fetchone()
+                conn.commit()
+                product_id = result['id']
+                logger.debug(f"Saved product with ID: {product_id}")
+                return product_id
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to save product: {e}")
+            raise
+
+    def get_product_by_slug(self, slug: str, brand_id: int) -> Product | None:
+        """Retrieve a product by exact slug and brand ID."""
+        select_query = sql.SQL("""
+            SELECT * FROM product 
+            WHERE slug = %s AND brand_id = %s
+        """)
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query, (slug.lower(), brand_id))
+            result = cursor.fetchone()
+            if result:
+                return Product(**dict(result))
+            return None
+
+    def find_product_by_name(self, normalized_name: str, brand: 'Brand') -> Product | None:
+        """
+        Find a product by normalized name using smart matching.
+        
+        This method expects the name to already be normalized and applies multiple search strategies:
+        1. Exact slug match (fast, indexed)
+        2. Exact name match (case-insensitive)
+        3. Alternative names match (case-insensitive)
+        4. Comparison against all stored names for the brand
+        """
+        # Generate slug from the already normalized name
+        slug_input = Product.generate_slug(normalized_name)
+        
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            # Strategy 1: Try exact slug match (fastest)
+            cursor.execute("""
+                SELECT * FROM product 
+                WHERE slug = %s AND brand_id = %s
+            """, (slug_input, brand.id))
+            result = cursor.fetchone()
+            if result:
+                return Product(**dict(result))
+            
+            # Strategy 2: Try exact name match (case-insensitive)
+            cursor.execute("""
+                SELECT * FROM product 
+                WHERE LOWER(name) = %s AND brand_id = %s
+            """, (normalized_name.lower(), brand.id))
+            result = cursor.fetchone()
+            if result:
+                return Product(**dict(result))
+            
+            # Strategy 3: Try alternative names match (case-insensitive)
+            cursor.execute("""
+                SELECT * FROM product 
+                WHERE brand_id = %s AND EXISTS (
+                    SELECT 1 FROM unnest(alternative_names) AS alt_name 
+                    WHERE LOWER(alt_name) = %s
+                )
+            """, (brand.id, normalized_name.lower()))
+            result = cursor.fetchone()
+            if result:
+                return Product(**dict(result))
+            
+            # Strategy 4: Get all products for the brand and use Product model comparison
+            cursor.execute("""
+                SELECT * FROM product 
+                WHERE brand_id = %s
+            """, (brand.id,))
+            results = cursor.fetchall()
+            
+            # Use Product model methods for comparison
+            for result in results:
+                product = Product(**dict(result))
+                if product.matches_any_name(normalized_name, brand.name):
+                    return product
+            
+            return None
+
+    def add_alternative_name(self, product_id: int, alternative_name: str) -> bool:
+        """
+        Add an alternative name to a product if it doesn't already exist.
+        Expects the alternative_name to already be normalized.
+        """
+        normalized_alt_name = alternative_name
+        
+        if not normalized_alt_name:
+            return False  # Empty after normalization
+        
+        conn = self._get_connection()
+        try:
+            with conn.cursor() as cursor:
+                # Check if alternative name already exists for this product (case-insensitive)
+                cursor.execute("""
+                    SELECT 1 FROM product 
+                    WHERE id = %s AND EXISTS (
+                        SELECT 1 FROM unnest(alternative_names) AS alt_name 
+                        WHERE LOWER(alt_name) = %s
+                    )
+                """, (product_id, normalized_alt_name.lower()))
+                
+                if cursor.fetchone():
+                    return False  # Already exists
+                
+                # Add the normalized alternative name
+                cursor.execute("""
+                    UPDATE product 
+                    SET alternative_names = array_append(alternative_names, %s),
+                        updated_at = NOW()
+                    WHERE id = %s
+                """, (normalized_alt_name, product_id))
+                
+                conn.commit()
+                logger.debug(f"Added alternative name '{normalized_alt_name}' to product {product_id}")
+                return True
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"Failed to add alternative name: {e}")
+            raise
