@@ -27,13 +27,14 @@ class BrandManager:
         if self.brand_repo:
             self.brand_repo.close()
     
-    def merge_brands(self, from_brand_id: int, to_brand_id: int):
+    def merge_brands(self, from_brand_id: int, to_brand_id: int, force: bool = False):
         """
         Merge two brands by moving all references from one to another.
         
         Args:
             from_brand_id: Brand ID to merge from (will be deleted)
             to_brand_id: Brand ID to merge into (will be kept)
+            force: Skip confirmation dialog if True
         """
         try:
             # Get both brands
@@ -44,6 +45,12 @@ class BrandManager:
                 raise ValueError(f"Source brand ID {from_brand_id} not found")
             if not to_brand:
                 raise ValueError(f"Target brand ID {to_brand_id} not found")
+            
+            # Show confirmation dialog unless force is used
+            if not force:
+                if not self._confirm_merge(from_brand, to_brand):
+                    logger.info("Brand merge cancelled by user")
+                    return
                 
             logger.info("Starting brand merge operation", extra={
                 "from_brand_id": from_brand_id,
@@ -136,6 +143,47 @@ class BrandManager:
         logger.debug("Verified no references remain", extra={
             "brand_id": brand_id,
         })
+    
+    def _confirm_merge(self, from_brand, to_brand) -> bool:
+        """Show confirmation dialog for brand merge operation."""
+        print("\n" + "="*80)
+        print("BRAND MERGE CONFIRMATION")
+        print("="*80)
+        
+        print(f"\nSOURCE BRAND (will be deleted):")
+        print(f"  ID: {from_brand.id}")
+        print(f"  Name: {from_brand.name}")
+        print(f"  Slug: {from_brand.slug}")
+        if from_brand.alternative_names:
+            print(f"  Alternative names: {', '.join(from_brand.alternative_names)}")
+        else:
+            print("  Alternative names: (none)")
+        
+        print(f"\nTARGET BRAND (will be kept):")
+        print(f"  ID: {to_brand.id}")
+        print(f"  Name: {to_brand.name}")
+        print(f"  Slug: {to_brand.slug}")
+        if to_brand.alternative_names:
+            print(f"  Alternative names: {', '.join(to_brand.alternative_names)}")
+        else:
+            print("  Alternative names: (none)")
+        
+        print(f"\nOPERATION:")
+        print(f"  - All recommendations pointing to '{from_brand.name}' will be updated to point to '{to_brand.name}'")
+        print(f"  - '{from_brand.name}' will be added as alternative name to '{to_brand.name}'")
+        print(f"  - Brand '{from_brand.name}' (ID: {from_brand.id}) will be DELETED")
+        
+        print("\n" + "="*80)
+        
+        while True:
+            response = input("Continue with merge? [y/N]: ").strip().lower()
+            if response in ['y', 'yes']:
+                return True
+            elif response in ['n', 'no', '']:
+                return False
+            else:
+                print("Please enter 'y' or 'n'")
+                continue
 
 
 def main():
@@ -150,6 +198,8 @@ def main():
                              help='Source brand ID (will be deleted)')
     merge_parser.add_argument('--to', dest='to_brand_id', type=int, required=True,
                              help='Target brand ID (will be kept)')
+    merge_parser.add_argument('--force', action='store_true',
+                             help='Skip confirmation dialog and proceed automatically')
     
     args = parser.parse_args()
     
@@ -166,7 +216,7 @@ def main():
             
         brand_manager = BrandManager()
         try:
-            brand_manager.merge_brands(args.from_brand_id, args.to_brand_id)
+            brand_manager.merge_brands(args.from_brand_id, args.to_brand_id, args.force)
             logger.info("Brand merge operation completed successfully")
         except Exception as e:
             logger.error(f"Brand merge operation failed: {e}")
