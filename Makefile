@@ -1,7 +1,7 @@
 # Makefile for Data AI Pipelines
 # Compatible with Linux and macOS
 
-.PHONY: help backup export-csv clean-csv up down logs status lint
+.PHONY: help backup backup-restore export-csv clean-csv up down logs status lint
 
 # Default target
 .DEFAULT_GOAL := help
@@ -34,6 +34,33 @@ backup: $(BACKUP_DIR) ## Create a PostgreSQL database backup with timestamp
 	@TIMESTAMP=$$(date +%Y%m%d_%H%M%S) && \
 	docker compose exec postgres pg_dump -U $(DB_USER) -d $(DB_NAME) --verbose > $(BACKUP_DIR)/$(DB_NAME)_backup_$${TIMESTAMP}.sql && \
 	echo "Backup created: $(BACKUP_DIR)/$(DB_NAME)_backup_$${TIMESTAMP}.sql"
+
+backup-restore: $(BACKUP_DIR) ## Restore database from a backup file (interactive selection)
+	@echo "Available backup files:"
+	@echo ""
+	@ls -1 $(BACKUP_DIR)/*.sql 2>/dev/null | nl -w2 -s') ' | sed 's|$(BACKUP_DIR)/||g' || (echo "No backup files found in $(BACKUP_DIR)" && exit 1)
+	@echo ""
+	@printf "Enter the number of the backup to restore: "
+	@read choice && \
+	BACKUP_FILE=$$(ls -1 $(BACKUP_DIR)/*.sql 2>/dev/null | sed -n "$${choice}p") && \
+	if [ -z "$$BACKUP_FILE" ]; then \
+		echo "Invalid selection. Exiting." && exit 1; \
+	fi && \
+	echo "Selected backup: $$(basename $$BACKUP_FILE)" && \
+	echo "" && \
+	echo "⚠️  WARNING: This will DROP and recreate the database '$(DB_NAME)'" && \
+	printf "Are you sure you want to continue? (y/N): " && \
+	read confirm && \
+	if [ "$$confirm" = "y" ] || [ "$$confirm" = "Y" ]; then \
+		echo "Dropping and recreating database..." && \
+		docker compose exec postgres psql -U $(DB_USER) -c "DROP DATABASE IF EXISTS $(DB_NAME);" && \
+		docker compose exec postgres psql -U $(DB_USER) -c "CREATE DATABASE $(DB_NAME);" && \
+		echo "Restoring from backup: $$(basename $$BACKUP_FILE)" && \
+		docker compose exec -T postgres psql -U $(DB_USER) -d $(DB_NAME) < "$$BACKUP_FILE" && \
+		echo "✅ Database restored successfully from $$(basename $$BACKUP_FILE)"; \
+	else \
+		echo "Restore cancelled."; \
+	fi
 
 export-csv: $(CSV_EXPORT_DIR) ## Export all database tables to CSV files with timestamp
 	@echo "Exporting database tables to CSV..."
