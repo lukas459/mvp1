@@ -819,6 +819,7 @@ class Prompt(BaseDBModel):
 
     prompt_id: UUID = uuid_field("Unique identifier for the prompt")
     attribute: str = Field(..., description="Product attribute this prompt is for", min_length=1, max_length=500)
+    attribute_value: str | None = Field(None, description="Optional specific value for the attribute", max_length=255)
     prompt: str = Field(..., description="Generated consumer-friendly prompt", min_length=1)
 
     # Validators
@@ -829,6 +830,7 @@ class Prompt(BaseDBModel):
         cls,
         attribute: str,
         prompt: str,
+        attribute_value: str | None = None,
         prompt_id: UUID | str | None = None,
         **kwargs
     ) -> 'Prompt':
@@ -838,6 +840,7 @@ class Prompt(BaseDBModel):
         Args:
             attribute: Product attribute this prompt is for
             prompt: Generated consumer-friendly prompt
+            attribute_value: Optional specific value for the attribute
             prompt_id: Optional UUID string, generates new one if not provided
             **kwargs: Additional fields for the prompt
         
@@ -847,6 +850,7 @@ class Prompt(BaseDBModel):
         return cls(
             prompt_id=prompt_id or uuid.uuid4(),
             attribute=attribute,
+            attribute_value=attribute_value,
             prompt=prompt,
             **kwargs
         )
@@ -857,6 +861,7 @@ class Prompt(BaseDBModel):
         csv_data = {
             'id': self.prompt_id,
             'attribute': self.attribute,
+            'attribute_value': self.attribute_value if self.attribute_value else '',
             'prompt': self.prompt
         }
 

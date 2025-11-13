@@ -118,6 +118,7 @@ PRODUCT_ATTRIBUTE_SYSTEM_PROMPT = (
     "- Generate queries from someone searching for products, not evaluating existing ones\n"
     "- Reflect how people actually search online or ask in stores\n"
     "- Use natural, conversational language"
+    "- When example search queries are input, do not heavily base on them, write queries as real shoppers would"
     "- AVOID QUESTION patterns like: 'are these...?', 'is this...?', 'how much...?', 'does this...?'"
     "- AVOID classifying, categorizing the shopper like: 'for beginners', 'for non techies'"
 )
@@ -125,7 +126,10 @@ PRODUCT_ATTRIBUTE_SYSTEM_PROMPT = (
 PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE = (
     "Product Category: {product_category}\n"
     "Specific Attribute: {attribute}\n"
-    "Why shoppers care: {reasoning}\n"
+    "Specific Attribute value: {value_line}\n"
+    "Why shoppers care: {why}\n"
+    "Possible search queries: {possible_queries}\n"
+    "Attribute Explanation: {attribute_explanation}\n"
 )
 
 # Shopper Assistant System Prompt

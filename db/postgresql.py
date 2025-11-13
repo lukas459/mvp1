@@ -538,10 +538,10 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
         """Save a single prompt record to PostgreSQL."""
         insert_query = sql.SQL("""
             INSERT INTO prompts (
-                prompt_id, attribute, prompt,
+                prompt_id, attribute, attribute_value, prompt,
                 created_at, updated_at
             ) VALUES (
-                %(prompt_id)s, %(attribute)s, %(prompt)s,
+                %(prompt_id)s, %(attribute)s, %(attribute_value)s, %(prompt)s,
                 %(created_at)s, %(updated_at)s
             )
         """)
@@ -565,10 +565,10 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
 
         insert_query = sql.SQL("""
             INSERT INTO prompts (
-                prompt_id, attribute, prompt,
+                prompt_id, attribute, attribute_value, prompt,
                 created_at, updated_at
             ) VALUES (
-                %(prompt_id)s, %(attribute)s, %(prompt)s,
+                %(prompt_id)s, %(attribute)s, %(attribute_value)s, %(prompt)s,
                 %(created_at)s, %(updated_at)s
             )
         """)

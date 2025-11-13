@@ -35,7 +35,10 @@ class PromptGeneration(BaseModel):
 
 class AttributeInput(BaseModel):
     attribute: str
-    reasoning: str
+    values: list[str] | None = None
+    why: str
+    possible_queries: str
+    attribute_explanation: str
 
 
 def read_attributes_csv(csv_file: Path) -> list[AttributeInput]:
@@ -46,9 +49,22 @@ def read_attributes_csv(csv_file: Path) -> list[AttributeInput]:
         reader = csv.DictReader(csvfile)
         for row_num, row in enumerate(reader, 1):
             try:
+                # Parse values field - could be newline or space separated
+                values_raw = row.get('Values', row.get('values', '')).strip()
+                values = None
+                if values_raw:
+                    # Split by newlines first, then by spaces if no newlines
+                    if '\n' in values_raw:
+                        values = [v.strip() for v in values_raw.split('\n') if v.strip()]
+                    else:
+                        values = [v.strip() for v in values_raw.split() if v.strip()]
+                
                 attributes.append(AttributeInput(
-                    attribute=row['attribute'],
-                    reasoning=row['reasoning']
+                    attribute=row.get('Attribute', row.get('attribute', '')),
+                    values=values,
+                    why=row.get('Why', row.get('why', '')),
+                    possible_queries=row.get('Possible queries', row.get('possible_queries', '')),
+                    attribute_explanation=row.get('Attribute Explanation', row.get('attribute_explanation', ''))
                 ))
             except KeyError as e:
                 logger.error("Missing column in CSV file", extra={
@@ -63,22 +79,35 @@ def read_attributes_csv(csv_file: Path) -> list[AttributeInput]:
     return attributes
 
 
-def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: AttributeInput, product_category: str, num_prompts: int = 2) -> list[str]:
-    """Generate consumer-friendly prompts for a given product attribute using OpenAI GPT-4o"""
+def generate_prompts_for_attribute_value(
+    client: openai.OpenAI, 
+    attribute_input: AttributeInput, 
+    value: str | None,
+    product_category: str, 
+    num_prompts: int = 2
+) -> list[str]:
+    """Generate consumer-friendly prompts for a given product attribute (and optionally value) using OpenAI GPT-4o"""
 
     system_prompt = PRODUCT_ATTRIBUTE_SYSTEM_PROMPT.format(
         product_category=product_category,
         num_prompts=num_prompts
     )
 
+    # Add value line if value is provided
+    value_line = f"Specific Value: {value}\n" if value else ""
+    
     user_prompt = PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE.format(
         product_category=product_category,
         attribute=attribute_input.attribute,
-        reasoning=attribute_input.reasoning
+        value_line=value_line,
+        why=attribute_input.why,
+        possible_queries=attribute_input.possible_queries,
+        attribute_explanation=attribute_input.attribute_explanation
     )
 
     logger.info("Starting OpenAI API call for prompt generation", extra={
         "attribute": attribute_input.attribute,
+        "value": value,
         "product_category": product_category,
         "num_prompts_requested": num_prompts,
         "model": "gpt-4o",
@@ -104,6 +133,7 @@ def generate_prompts_for_attribute(client: openai.OpenAI, attribute_input: Attri
 
     logger.info("OpenAI API call completed for prompt generation", extra={
         "attribute": attribute_input.attribute,
+        "value": value,
         "prompts_generated": len(response.output_parsed.prompts),
         "response_id": response.id,
         "operation": "api_call_complete"
@@ -165,7 +195,7 @@ def main():
     if not input_csv.exists():
         logger.error("Input file not found", extra={
             "file_path": str(input_csv),
-            "expected_columns": ["attribute", "reasoning"],
+            "expected_columns": ["Attribute", "Values", "Why", "Possible queries", "Attribute Explanation"],
             "operation": "file_validation"
         })
         logger.info("Example usage: uv run acp-generate-prompts.py 'running shoes' --attributes-file ./my-attributes.csv --num-prompts 3")
@@ -190,38 +220,89 @@ def main():
     all_prompts = []
 
     for i, attr in enumerate(attributes, 1):
-        logger.info("Processing attribute", extra={
-            "attribute": attr.attribute,
-            "position": i,
-            "total": len(attributes),
-            "reasoning_preview": attr.reasoning[:100] + "..." if len(attr.reasoning) > 100 else attr.reasoning,
-            "operation": "attribute_processing"
-        })
-
-        try:
-            generated_prompts = generate_prompts_for_attribute(client, attr, args.product_category, args.num_prompts)
-
-            for prompt_text in generated_prompts:
-                # Use Prompt model instead of PromptOutput
-                prompt_model = Prompt.create_new(
-                    attribute=attr.attribute,
-                    prompt=prompt_text
-                )
-                all_prompts.append(prompt_model)
-                logger.info("Prompt generated", extra={
-                    "attribute": attr.attribute,
-                    "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
-                    "prompt_length": len(prompt_text),
-                    "operation": "prompt_generated"
-                })
-
-        except Exception as e:
-            logger.warning("Failed to generate prompts for attribute", extra={
+        # If attribute has values, generate prompts for each value
+        if attr.values:
+            logger.info("Processing attribute with values", extra={
                 "attribute": attr.attribute,
-                "error": str(e),
-                "operation": "prompt_generation_error"
+                "position": i,
+                "total": len(attributes),
+                "values_count": len(attr.values),
+                "values": attr.values,
+                "operation": "attribute_processing"
             })
-            continue
+            
+            # Generate prompts for each value
+            for value in attr.values:
+                logger.info("Processing value for attribute", extra={
+                    "attribute": attr.attribute,
+                    "value": value,
+                    "operation": "value_processing"
+                })
+                
+                try:
+                    generated_prompts = generate_prompts_for_attribute_value(
+                        client, attr, value, args.product_category, args.num_prompts
+                    )
+
+                    for prompt_text in generated_prompts:
+                        prompt_model = Prompt.create_new(
+                            attribute=attr.attribute,
+                            attribute_value=value,
+                            prompt=prompt_text
+                        )
+                        all_prompts.append(prompt_model)
+                        logger.info("Prompt generated with value", extra={
+                            "attribute": attr.attribute,
+                            "value": value,
+                            "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+                            "prompt_length": len(prompt_text),
+                            "operation": "prompt_generated"
+                        })
+
+                except Exception as e:
+                    logger.warning("Failed to generate prompts for attribute value", extra={
+                        "attribute": attr.attribute,
+                        "value": value,
+                        "error": str(e),
+                        "operation": "prompt_generation_error"
+                    })
+                    continue
+        else:
+            # No values, generate prompts for just the attribute
+            logger.info("Processing attribute without values", extra={
+                "attribute": attr.attribute,
+                "position": i,
+                "total": len(attributes),
+                "why_preview": attr.why[:100] + "..." if len(attr.why) > 100 else attr.why,
+                "operation": "attribute_processing"
+            })
+            
+            try:
+                generated_prompts = generate_prompts_for_attribute_value(
+                    client, attr, None, args.product_category, args.num_prompts
+                )
+
+                for prompt_text in generated_prompts:
+                    prompt_model = Prompt.create_new(
+                        attribute=attr.attribute,
+                        attribute_value=None,
+                        prompt=prompt_text
+                    )
+                    all_prompts.append(prompt_model)
+                    logger.info("Prompt generated", extra={
+                        "attribute": attr.attribute,
+                        "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+                        "prompt_length": len(prompt_text),
+                        "operation": "prompt_generated"
+                    })
+
+            except Exception as e:
+                logger.warning("Failed to generate prompts for attribute", extra={
+                    "attribute": attr.attribute,
+                    "error": str(e),
+                    "operation": "prompt_generation_error"
+                })
+                continue
 
     # Save all prompts to database
     logger.info("Saving generated prompts to database", extra={
