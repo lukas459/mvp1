@@ -70,8 +70,17 @@ uv run acp-generate-prompts.py "laptops" --attributes-file ./tmp/input/custom.cs
 
 **Input files location**: `./tmp/input/`
 - Default: `attributes.csv`
-- Required columns: `attribute`, `reasoning`
+- Required columns: 
+  - `Attribute`: The product attribute name
+  - `Values`: Space or newline-separated list of specific values (optional)
+  - `Why`: Why shoppers care about this attribute
+  - `Possible queries`: Example search queries
+  - `Attribute Explanation`: Detailed explanation of the attribute
 - Sample files available in `./tmp/input/` directory
+
+**Value Permutation**: When the `Values` column contains multiple values, the system automatically generates prompts for each value separately. For example:
+- Attribute: "weight", Values: "200_g 300_g 400_g"
+- Results in prompts for: (weight, 200_g), (weight, 300_g), (weight, 400_g)
 
 ### Run Product Recommendations
 ```bash
@@ -83,7 +92,7 @@ uv run acp-test-openai.py "running shoes" --prompt-id <UUID_FROM_PROMPTS_TABLE>
 uv run acp-generate-prompts.py "running shoes"
 
 # 2. Get prompt IDs from database
-docker compose exec postgres psql -U postgres -d data_ai_pipelines -c "SELECT id, attribute, prompt FROM prompts LIMIT 5;"
+docker compose exec postgres psql -U postgres -d data_ai_pipelines -c "SELECT prompt_id, attribute, attribute_value, prompt FROM prompts LIMIT 5;"
 
 # 3. Run recommendation test
 uv run acp-test-openai.py "running shoes" --prompt-id "your-prompt-uuid-here"

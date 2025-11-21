@@ -1,7 +1,7 @@
 # Makefile for Data AI Pipelines
 # Compatible with Linux and macOS
 
-.PHONY: help backup backup-restore export-csv clean-csv up down logs status lint
+.PHONY: help backup backup-restore export-csv clean-csv up down logs status lint migrate
 
 # Default target
 .DEFAULT_GOAL := help
@@ -93,3 +93,21 @@ restart: down up ## Restart all services
 lint: ## Run ruff linter with auto-fix
 	@echo "Running ruff linter with auto-fix..."
 	@uv run ruff check --fix .
+
+migrate: ## Run all SQL migration scripts in docker/postgres/init/
+	@echo "Running database migrations..."
+	@for sql_file in docker/postgres/init/*.sql; do \
+		if [ -f "$$sql_file" ]; then \
+			echo "Running migration: $$(basename $$sql_file)"; \
+			docker compose exec -T postgres psql -U $(DB_USER) -d $(DB_NAME) < "$$sql_file" 2>&1 | \
+			while IFS= read -r line; do \
+				case "$$line" in \
+					*ERROR*) echo "  ❌ $$line" ;; \
+					*NOTICE*|*already\ exists*) echo "  ⚠️  $$line" ;; \
+					*ALTER\ TABLE*|*CREATE\ INDEX*|*COMMENT*|*INSERT*|*UPDATE*|*DELETE*) echo "  ✅ $$line" ;; \
+					*) echo "  $$line" ;; \
+				esac \
+			done; \
+		fi; \
+	done
+	@echo "✅ Migrations completed"
