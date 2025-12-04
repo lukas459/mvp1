@@ -163,6 +163,7 @@ def main():
     parser = argparse.ArgumentParser(description="Generate consumer-friendly prompts from product attributes")
     parser.add_argument(
         "product_category",
+        nargs='+',  # Accept multiple words
         help="Product category (e.g., 'running shoes', 'smartphones', 'laptops')"
     )
     parser.add_argument(
@@ -178,11 +179,14 @@ def main():
         help="Path to the attributes CSV file (default: ./tmp/input/attributes.csv)"
     )
     args = parser.parse_args()
+    
+    # Join multi-word product categories
+    product_category = ' '.join(args.product_category) if isinstance(args.product_category, list) else args.product_category
 
     load_dotenv()
 
     logger.info("Starting prompt generation process", extra={
-        "product_category": args.product_category,
+        "product_category": product_category,
         "prompts_per_attribute": args.num_prompts,
         "attributes_file": args.attributes_file,
         "operation": "generation_start"
@@ -241,7 +245,7 @@ def main():
                 
                 try:
                     generated_prompts = generate_prompts_for_attribute_value(
-                        client, attr, value, args.product_category, args.num_prompts
+                        client, attr, value, product_category, args.num_prompts
                     )
 
                     for prompt_text in generated_prompts:
@@ -279,7 +283,7 @@ def main():
             
             try:
                 generated_prompts = generate_prompts_for_attribute_value(
-                    client, attr, None, args.product_category, args.num_prompts
+                    client, attr, None, product_category, args.num_prompts
                 )
 
                 for prompt_text in generated_prompts:
@@ -314,7 +318,7 @@ def main():
     
     logger.info("Prompt generation process completed successfully", extra={
         "total_prompts_generated": len(all_prompts),
-        "product_category": args.product_category,
+        "product_category": product_category,
         "operation": "generation_complete"
     })
 

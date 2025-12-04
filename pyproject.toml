@@ -1,5 +1,5 @@
 [project]
-name = "langchain-hello"
+name = "aut-data-pipelines"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
