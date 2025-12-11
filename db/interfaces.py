@@ -429,10 +429,20 @@ class PromptRepository(ABC):
     def get_prompts_by_attribute(self, attribute: str) -> list[dict[str, Any]]:
         """
         Retrieve all prompts for a given attribute.
-        
+
         Args:
             attribute: The product attribute to filter by
-            
+
+        Returns:
+            List of prompt data dictionaries
+        """
+        pass
+
+    @abstractmethod
+    def get_all_prompts(self) -> list[dict[str, Any]]:
+        """
+        Retrieve all prompts from the database.
+
         Returns:
             List of prompt data dictionaries
         """

@@ -14,6 +14,7 @@ import os
 import time
 import unicodedata
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlparse
 
 import openai
@@ -476,6 +477,15 @@ def process_single_query(product_category: str, query: str, prompt_id: str) -> N
     # Log results
     log_results(user_query, response, product_recommendations, sources, annotations)
 
+def get_all_prompts():
+    """Get all prompts from database."""
+    prompt_repo = PostgreSQLPromptRepository()
+    try:
+        return prompt_repo.get_all_prompts()
+    finally:
+        prompt_repo.close()
+
+
 def main():
     """Main function following the specified order."""
     # Parse arguments
@@ -487,45 +497,119 @@ def main():
     parser.add_argument(
         "--prompt-id",
         type=str,
-        required=True,
         help="UUID of the prompt to use from the prompts table"
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Run all prompts from the database (overrides --prompt-id)"
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Limit the number of prompts to process when using --all (default: no limit)"
     )
     args = parser.parse_args()
 
+    # Validate that either --prompt-id or --all is provided
+    if not args.all and not args.prompt_id:
+        parser.error("Either --prompt-id or --all must be provided")
+
     load_dotenv()
 
-    # Get prompt text from database using prompt_id
-    try:
-        prompt_text = get_prompt_text_by_id(args.prompt_id)
-        logger.info("Prompt retrieved successfully", extra={
-            "prompt_id": args.prompt_id,
-            "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
-        })
-        
-        logger.info("Starting query processing", extra={
+    if args.all:
+        # Run all prompts in parallel
+        prompts = get_all_prompts()
+        if args.limit:
+            prompts = prompts[:args.limit]
+        total_prompts = len(prompts)
+        concurrency = 5
+
+        logger.info("Running all prompts in parallel", extra={
+            "total_prompts": total_prompts,
+            "limit": args.limit,
+            "concurrency": concurrency,
             "product_category": args.product_category,
-            "prompt_id": args.prompt_id,
         })
 
-        process_single_query(args.product_category, prompt_text, args.prompt_id)
-        logger.info("Query processing completed successfully", extra={
-            "product_category": args.product_category,
-            "prompt_id": args.prompt_id,
-        })
+        completed = 0
+        failed = 0
 
-    except ValueError as e:
-        logger.error("Validation error occurred", extra={
-            "error": str(e),
-            "prompt_id": args.prompt_id,
-        })
-        return
-    except Exception as e:
-        logger.error("Unexpected error during query processing", extra={
-            "error": str(e),
-            "prompt_id": args.prompt_id,
+        with ThreadPoolExecutor(max_workers=concurrency) as executor:
+            # Submit all tasks
+            futures = {
+                executor.submit(
+                    process_single_query,
+                    args.product_category,
+                    prompt.prompt,
+                    str(prompt.prompt_id)
+                ): prompt
+                for prompt in prompts
+            }
+
+            # Process as they complete
+            for future in as_completed(futures):
+                prompt = futures[future]
+                try:
+                    future.result()
+                    completed += 1
+                    logger.info("Prompt processed successfully", extra={
+                        "prompt_id": str(prompt.prompt_id),
+                        "prompt_preview": prompt.prompt[:50] + "..." if len(prompt.prompt) > 50 else prompt.prompt,
+                        "progress": f"{completed + failed}/{total_prompts}",
+                        "completed": completed,
+                        "failed": failed,
+                    })
+                except Exception as e:
+                    failed += 1
+                    logger.error("Failed to process prompt", extra={
+                        "prompt_id": str(prompt.prompt_id),
+                        "error": str(e),
+                        "progress": f"{completed + failed}/{total_prompts}",
+                        "completed": completed,
+                        "failed": failed,
+                    })
+
+        logger.info("All prompts processing completed", extra={
+            "total_prompts": total_prompts,
+            "completed": completed,
+            "failed": failed,
             "product_category": args.product_category,
         })
-        return
+    else:
+        # Run single prompt
+        try:
+            prompt_text = get_prompt_text_by_id(args.prompt_id)
+            logger.info("Prompt retrieved successfully", extra={
+                "prompt_id": args.prompt_id,
+                "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+            })
+
+            logger.info("Starting query processing", extra={
+                "product_category": args.product_category,
+                "prompt_id": args.prompt_id,
+            })
+
+            process_single_query(args.product_category, prompt_text, args.prompt_id)
+            logger.info("Query processing completed successfully", extra={
+                "product_category": args.product_category,
+                "prompt_id": args.prompt_id,
+            })
+
+        except ValueError as e:
+            logger.error("Validation error occurred", extra={
+                "error": str(e),
+                "prompt_id": args.prompt_id,
+            })
+            return
+        except Exception as e:
+            logger.error("Unexpected error during query processing", extra={
+                "error": str(e),
+                "prompt_id": args.prompt_id,
+                "product_category": args.product_category,
+            })
+            return
 
 if __name__ == "__main__":
     main()

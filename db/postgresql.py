@@ -602,8 +602,8 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
     def get_prompts_by_attribute(self, attribute: str) -> list[dict[str, Any]]:
         """Retrieve all prompts for a given attribute."""
         select_query = sql.SQL("""
-            SELECT * FROM prompts 
-            WHERE attribute = %s 
+            SELECT * FROM prompts
+            WHERE attribute = %s
             ORDER BY created_at DESC
         """)
 
@@ -612,6 +612,19 @@ class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
             cursor.execute(select_query, (attribute,))
             results = cursor.fetchall()
             return [dict(result) for result in results]
+
+    def get_all_prompts(self) -> list[Prompt]:
+        """Retrieve all prompts from the database."""
+        select_query = sql.SQL("""
+            SELECT * FROM prompts
+            ORDER BY created_at DESC
+        """)
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query)
+            results = cursor.fetchall()
+            return [Prompt(**dict(result)) for result in results]
 
 
 class PostgreSQLProductRepository(PostgreSQLBase, ProductRepository):
