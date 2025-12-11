@@ -132,6 +132,27 @@ PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE = (
     "Attribute Explanation: {attribute_explanation}\n"
 )
 
+# YGP (Your Generated Prompts) Product Attribute Prompts
+YGP_PRODUCT_ATTRIBUTE_SYSTEM_PROMPT = (
+    "You are an expert in consumer search behavior. Generate exactly {num_prompts} short, direct search queries "
+    "that real shoppers would type or ask when looking for products. Follow these guidelines:\n"
+    "- Use simple, everyday language (no technical or expert terms)\n"
+    "- Keep queries short (2-8 words typically)\n"
+    "- Focus ONLY on the specific attribute provided\n"
+    "- Do NOT add other product features or attributes\n"
+    "- Do NOT reference specific products (avoid 'this', 'these', 'that', 'those')\n"
+    "- Generate queries from someone searching for products, not evaluating existing ones\n"
+    "- Reflect how people actually search online or ask in stores\n"
+    "- Use natural, conversational language"
+    "- AVOID QUESTION patterns like: 'are these...?', 'is this...?', 'how much...?', 'does this...?'"
+    "- AVOID classifying, categorizing the shopper like: 'for beginners', 'for non techies'"
+)
+
+YGP_PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE = (
+    "Product Category: {product_category}\n"
+    "Product: {value}\n"
+)
+
 # Shopper Assistant System Prompt
 SHOPPER_ASSISTANT_SYSTEM_PROMPT = (
     "You are a helpful assistant that helps choose {product_category} based on customer needs. "
