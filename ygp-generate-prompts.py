@@ -131,20 +131,14 @@ def generate_prompts_for_value(
     return response.output_parsed.prompts
 
 
-def save_prompts(prompts: list[Prompt]):
-    """Save generated prompts to database"""
-
-    # Save to database
-    db_repo = PostgreSQLPromptRepository()
-    try:
-        db_repo.save_prompts(prompts)
-        logger.debug("Prompts saved to database", extra={
-            "prompts_count": len(prompts),
-            "attributes": list(set(p.attribute for p in prompts)),
-            "operation": "prompts_save"
-        })
-    finally:
-        db_repo.close()
+def save_prompt(prompt: Prompt, db_repo: PostgreSQLPromptRepository):
+    """Save a single generated prompt to database"""
+    db_repo.save_prompts([prompt])
+    logger.debug("Prompt saved to database", extra={
+        "attribute": prompt.attribute,
+        "attribute_value": prompt.attribute_value,
+        "operation": "prompt_save"
+    })
 
 
 def main():
@@ -242,139 +236,140 @@ def main():
     # Filter out attributes without values
     valid_other_attributes = [attr for attr in other_attributes if attr.values]
 
-    # Step 1: Generate prompts for Products values alone
-    logger.info("Processing Products attribute", extra={
-        "attribute": products_attr.attribute,
-        "values_count": len(products_attr.values),
-        "values": products_attr.values,
-        "operation": "products_processing"
-    })
+    # Initialize database repository once for all saves
+    db_repo = PostgreSQLPromptRepository()
 
-    for product_value in products_attr.values:
-        logger.info("Processing product value", extra={
-            "product": product_value,
-            "operation": "value_processing"
+    try:
+        # Step 1: Generate prompts for Products values alone
+        logger.info("Processing Products attribute", extra={
+            "attribute": products_attr.attribute,
+            "values_count": len(products_attr.values),
+            "values": products_attr.values,
+            "operation": "products_processing"
         })
 
-        try:
-            generated_prompts = generate_prompts_for_value(
-                client, product_value, product_category, args.num_prompts
-            )
-
-            for prompt_text in generated_prompts:
-                prompt_model = Prompt.create_new(
-                    attribute=product_value,
-                    attribute_value=None,
-                    prompt=prompt_text
-                )
-                all_prompts.append(prompt_model)
-                logger.info("Prompt generated", extra={
-                    "product": product_value,
-                    "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
-                    "prompt_length": len(prompt_text),
-                    "operation": "prompt_generated"
-                })
-
-        except Exception as e:
-            logger.warning("Failed to generate prompts for product value", extra={
+        for product_value in products_attr.values:
+            logger.info("Processing product value", extra={
                 "product": product_value,
-                "error": str(e),
-                "operation": "prompt_generation_error"
-            })
-            continue
-
-    # Step 2: Generate combinations based on interpolation depth
-    # For depth=1: Product + Material, Product + Pieces (single attribute combinations)
-    # For depth=2: Product + Material + Pieces (two attribute combinations)
-    # etc.
-    interpolation_depth = args.interpolation_depth
-
-    # Limit depth to the number of available attributes
-    max_depth = len(valid_other_attributes)
-    if interpolation_depth > max_depth:
-        logger.warning("Interpolation depth exceeds available attributes, capping", extra={
-            "requested_depth": interpolation_depth,
-            "max_depth": max_depth,
-            "operation": "depth_capped"
-        })
-        interpolation_depth = max_depth
-
-    # Generate combinations for each depth level from 1 to interpolation_depth
-    for depth in range(1, interpolation_depth + 1):
-        # Get all combinations of 'depth' attributes from other_attributes
-        attr_combinations = list(itertools.combinations(valid_other_attributes, depth))
-
-        logger.info("Processing attribute combinations at depth", extra={
-            "depth": depth,
-            "num_combinations": len(attr_combinations),
-            "operation": "depth_processing"
-        })
-
-        for attr_combo in attr_combinations:
-            # Get the values for each attribute in this combination
-            attr_values_lists = [attr.values for attr in attr_combo]
-            attr_names = [attr.attribute for attr in attr_combo]
-
-            # Generate all value combinations (cartesian product)
-            value_combinations = list(itertools.product(*attr_values_lists))
-
-            logger.info("Processing attribute combination", extra={
-                "attributes": attr_names,
-                "num_value_combinations": len(value_combinations),
-                "operation": "attr_combo_processing"
+                "operation": "value_processing"
             })
 
-            # For each product and each value combination
-            for product_value in products_attr.values:
-                for value_combo in value_combinations:
-                    # Combine all attribute values with space separator
-                    combined_attr_value = " ".join(value_combo)
+            try:
+                generated_prompts = generate_prompts_for_value(
+                    client, product_value, product_category, args.num_prompts
+                )
 
-                    logger.info("Processing interpolated value", extra={
+                for prompt_text in generated_prompts:
+                    prompt_model = Prompt.create_new(
+                        attribute=product_value,
+                        attribute_value=None,
+                        prompt=prompt_text
+                    )
+                    save_prompt(prompt_model, db_repo)
+                    all_prompts.append(prompt_model)
+                    logger.info("Prompt generated and saved", extra={
                         "product": product_value,
-                        "attr_values": value_combo,
-                        "combined_attr_value": combined_attr_value,
-                        "depth": depth,
-                        "operation": "interpolated_value_processing"
+                        "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+                        "prompt_length": len(prompt_text),
+                        "operation": "prompt_generated"
                     })
 
-                    try:
-                        generated_prompts = generate_prompts_for_value(
-                            client, product_value, product_category, args.num_prompts, combined_attr_value
-                        )
+            except Exception as e:
+                logger.warning("Failed to generate prompts for product value", extra={
+                    "product": product_value,
+                    "error": str(e),
+                    "operation": "prompt_generation_error"
+                })
+                continue
 
-                        for prompt_text in generated_prompts:
-                            prompt_model = Prompt.create_new(
-                                attribute=product_value,
-                                attribute_value=combined_attr_value,
-                                prompt=prompt_text
-                            )
-                            all_prompts.append(prompt_model)
-                            logger.info("Prompt generated", extra={
-                                "product": product_value,
-                                "attr_value": combined_attr_value,
-                                "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
-                                "prompt_length": len(prompt_text),
-                                "operation": "prompt_generated"
-                            })
+        # Step 2: Generate combinations based on interpolation depth
+        # For depth=1: Product + Material, Product + Pieces (single attribute combinations)
+        # For depth=2: Product + Material + Pieces (two attribute combinations)
+        # etc.
+        interpolation_depth = args.interpolation_depth
 
-                    except Exception as e:
-                        logger.warning("Failed to generate prompts for interpolated value", extra={
+        # Limit depth to the number of available attributes
+        max_depth = len(valid_other_attributes)
+        if interpolation_depth > max_depth:
+            logger.warning("Interpolation depth exceeds available attributes, capping", extra={
+                "requested_depth": interpolation_depth,
+                "max_depth": max_depth,
+                "operation": "depth_capped"
+            })
+            interpolation_depth = max_depth
+
+        # Generate combinations for each depth level from 1 to interpolation_depth
+        for depth in range(1, interpolation_depth + 1):
+            # Get all combinations of 'depth' attributes from other_attributes
+            attr_combinations = list(itertools.combinations(valid_other_attributes, depth))
+
+            logger.info("Processing attribute combinations at depth", extra={
+                "depth": depth,
+                "num_combinations": len(attr_combinations),
+                "operation": "depth_processing"
+            })
+
+            for attr_combo in attr_combinations:
+                # Get the values for each attribute in this combination
+                attr_values_lists = [attr.values for attr in attr_combo]
+                attr_names = [attr.attribute for attr in attr_combo]
+
+                # Generate all value combinations (cartesian product)
+                value_combinations = list(itertools.product(*attr_values_lists))
+
+                logger.info("Processing attribute combination", extra={
+                    "attributes": attr_names,
+                    "num_value_combinations": len(value_combinations),
+                    "operation": "attr_combo_processing"
+                })
+
+                # For each product and each value combination
+                for product_value in products_attr.values:
+                    for value_combo in value_combinations:
+                        # Combine all attribute values with space separator
+                        combined_attr_value = " ".join(value_combo)
+
+                        logger.info("Processing interpolated value", extra={
                             "product": product_value,
+                            "attr_values": value_combo,
                             "combined_attr_value": combined_attr_value,
-                            "error": str(e),
-                            "operation": "prompt_generation_error"
+                            "depth": depth,
+                            "operation": "interpolated_value_processing"
                         })
-                        continue
 
-    # Save all prompts to database
-    logger.info("Saving generated prompts to database", extra={
-        "total_prompts": len(all_prompts),
-        "attributes_processed": len(set(p.attribute for p in all_prompts)),
-        "operation": "database_save"
-    })
-    save_prompts(all_prompts)
-    
+                        try:
+                            generated_prompts = generate_prompts_for_value(
+                                client, product_value, product_category, args.num_prompts, combined_attr_value
+                            )
+
+                            for prompt_text in generated_prompts:
+                                prompt_model = Prompt.create_new(
+                                    attribute=product_value,
+                                    attribute_value=combined_attr_value,
+                                    prompt=prompt_text
+                                )
+                                save_prompt(prompt_model, db_repo)
+                                all_prompts.append(prompt_model)
+                                logger.info("Prompt generated and saved", extra={
+                                    "product": product_value,
+                                    "attr_value": combined_attr_value,
+                                    "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+                                    "prompt_length": len(prompt_text),
+                                    "operation": "prompt_generated"
+                                })
+
+                        except Exception as e:
+                            logger.warning("Failed to generate prompts for interpolated value", extra={
+                                "product": product_value,
+                                "combined_attr_value": combined_attr_value,
+                                "error": str(e),
+                                "operation": "prompt_generation_error"
+                            })
+                            continue
+
+    finally:
+        db_repo.close()
+
     logger.info("Prompt generation process completed successfully", extra={
         "total_prompts_generated": len(all_prompts),
         "product_category": product_category,
