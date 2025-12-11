@@ -1,7 +1,7 @@
 # Makefile for Data AI Pipelines
 # Compatible with Linux and macOS
 
-.PHONY: help backup backup-restore export-csv clean-csv up down logs status lint migrate
+.PHONY: help backup backup-restore export-csv clean-csv up down logs status lint migrate db-truncate
 
 # Default target
 .DEFAULT_GOAL := help
@@ -111,3 +111,20 @@ migrate: ## Run all SQL migration scripts in docker/postgres/init/
 		fi; \
 	done
 	@echo "✅ Migrations completed"
+
+db-truncate: ## Truncate all tables in the database (removes all data)
+	@echo "⚠️  WARNING: This will delete ALL data from the database '$(DB_NAME)'"
+	@printf "Are you sure you want to continue? (y/N): "
+	@read confirm && \
+	if [ "$$confirm" = "y" ] || [ "$$confirm" = "Y" ]; then \
+		echo "Truncating all tables..." && \
+		TABLES=$$(docker compose exec -T postgres psql -U $(DB_USER) -d $(DB_NAME) -t -c "SELECT string_agg(tablename, ', ') FROM pg_tables WHERE schemaname = 'public';") && \
+		if [ ! -z "$$TABLES" ]; then \
+			docker compose exec -T postgres psql -U $(DB_USER) -d $(DB_NAME) -c "TRUNCATE $$TABLES CASCADE;" && \
+			echo "✅ All tables truncated successfully"; \
+		else \
+			echo "No tables found to truncate"; \
+		fi; \
+	else \
+		echo "Truncate cancelled."; \
+	fi
