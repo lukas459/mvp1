@@ -72,10 +72,10 @@ def read_attributes_csv(csv_file: Path) -> list[AttributeInput]:
 
 def generate_prompts_for_value(
     client: openai.OpenAI,
-    attribute: str,
-    value: str,
+    product: str,
     product_category: str,
-    num_prompts: int = 2
+    num_prompts: int = 2,
+    attr_value: str | None = None
 ) -> list[str]:
     """Generate consumer-friendly prompts for a given product value using OpenAI GPT-4o"""
 
@@ -84,14 +84,18 @@ def generate_prompts_for_value(
         num_prompts=num_prompts
     )
 
+    # Add attribute line if attr_value is provided
+    attribute_line = f"Attribute value (MUST appear in prompt): {attr_value}\n" if attr_value else ""
+
     user_prompt = YGP_PRODUCT_ATTRIBUTE_USER_PROMPT_TEMPLATE.format(
         product_category=product_category,
-        value=value,
+        product=product,
+        attribute_line=attribute_line,
     )
 
     logger.info("Starting OpenAI API call for prompt generation", extra={
-        "attribute": attribute,
-        "value": value,
+        "product": product,
+        "attr_value": attr_value,
         "product_category": product_category,
         "num_prompts_requested": num_prompts,
         "model": "gpt-4o",
@@ -116,8 +120,8 @@ def generate_prompts_for_value(
     )
 
     logger.info("OpenAI API call completed for prompt generation", extra={
-        "attribute": attribute,
-        "value": value,
+        "product": product,
+        "attr_value": attr_value,
         "prompts_generated": len(response.output_parsed.prompts),
         "response_id": response.id,
         "operation": "api_call_complete"
@@ -205,63 +209,123 @@ def main():
     })
 
     # Generate prompts for each value within each attribute
+    # First attribute (Products) generates prompts for its values alone
+    # Subsequent attributes interpolate with Products values
     all_prompts = []
 
-    for i, attr in enumerate(attributes, 1):
+    # Find the Products attribute (first attribute or one named "Products")
+    products_attr = None
+    other_attributes = []
+    for attr in attributes:
+        if attr.attribute.lower() == "products" or products_attr is None:
+            if products_attr is None:
+                products_attr = attr
+            else:
+                other_attributes.append(attr)
+        else:
+            other_attributes.append(attr)
+
+    if not products_attr or not products_attr.values:
+        logger.error("No Products attribute found or it has no values", extra={
+            "operation": "missing_products"
+        })
+        sys.exit(1)
+
+    # Step 1: Generate prompts for Products values alone
+    logger.info("Processing Products attribute", extra={
+        "attribute": products_attr.attribute,
+        "values_count": len(products_attr.values),
+        "values": products_attr.values,
+        "operation": "products_processing"
+    })
+
+    for product_value in products_attr.values:
+        logger.info("Processing product value", extra={
+            "product": product_value,
+            "operation": "value_processing"
+        })
+
+        try:
+            generated_prompts = generate_prompts_for_value(
+                client, product_value, product_category, args.num_prompts
+            )
+
+            for prompt_text in generated_prompts:
+                prompt_model = Prompt.create_new(
+                    attribute=product_value,
+                    attribute_value=None,
+                    prompt=prompt_text
+                )
+                all_prompts.append(prompt_model)
+                logger.info("Prompt generated", extra={
+                    "product": product_value,
+                    "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+                    "prompt_length": len(prompt_text),
+                    "operation": "prompt_generated"
+                })
+
+        except Exception as e:
+            logger.warning("Failed to generate prompts for product value", extra={
+                "product": product_value,
+                "error": str(e),
+                "operation": "prompt_generation_error"
+            })
+            continue
+
+    # Step 2: For each subsequent attribute, interpolate with Products values
+    for attr in other_attributes:
         if not attr.values:
             logger.warning("Skipping attribute without values", extra={
                 "attribute": attr.attribute,
-                "position": i,
-                "total": len(attributes),
                 "operation": "attribute_skipped"
             })
             continue
 
-        logger.info("Processing attribute with values", extra={
+        logger.info("Processing attribute with product interpolation", extra={
             "attribute": attr.attribute,
-            "position": i,
-            "total": len(attributes),
             "values_count": len(attr.values),
             "values": attr.values,
-            "operation": "attribute_processing"
+            "products_count": len(products_attr.values),
+            "operation": "attribute_interpolation_processing"
         })
 
-        # Generate prompts for each value
-        for value in attr.values:
-            logger.info("Processing value", extra={
-                "attribute": attr.attribute,
-                "value": value,
-                "operation": "value_processing"
-            })
-
-            try:
-                generated_prompts = generate_prompts_for_value(
-                    client, attr.attribute, value, product_category, args.num_prompts
-                )
-
-                for prompt_text in generated_prompts:
-                    prompt_model = Prompt.create_new(
-                        attribute=attr.attribute,
-                        attribute_value=value,
-                        prompt=prompt_text
-                    )
-                    all_prompts.append(prompt_model)
-                    logger.info("Prompt generated", extra={
-                        "attribute": attr.attribute,
-                        "value": value,
-                        "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
-                        "prompt_length": len(prompt_text),
-                        "operation": "prompt_generated"
-                    })
-
-            except Exception as e:
-                logger.warning("Failed to generate prompts for value", extra={
-                    "attribute": attr.attribute,
-                    "value": value,
-                    "error": str(e),
-                    "operation": "prompt_generation_error"
+        # Loop through each product, then each value of this attribute
+        for product_value in products_attr.values:
+            for attr_value in attr.values:
+                logger.info("Processing interpolated value", extra={
+                    "product": product_value,
+                    "attr_value": attr_value,
+                    "operation": "interpolated_value_processing"
                 })
-                continue
+
+                try:
+                    generated_prompts = generate_prompts_for_value(
+                        client, product_value, product_category, args.num_prompts, attr_value
+                    )
+
+                    for prompt_text in generated_prompts:
+                        prompt_model = Prompt.create_new(
+                            attribute=product_value,
+                            attribute_value=attr_value,
+                            prompt=prompt_text
+                        )
+                        all_prompts.append(prompt_model)
+                        logger.info("Prompt generated", extra={
+                            "product": product_value,
+                            "attr_value": attr_value,
+                            "prompt_preview": prompt_text[:100] + "..." if len(prompt_text) > 100 else prompt_text,
+                            "prompt_length": len(prompt_text),
+                            "operation": "prompt_generated"
+                        })
+
+                except Exception as e:
+                    logger.warning("Failed to generate prompts for interpolated value", extra={
+                        "product": product_value,
+                        "attr_value": attr_value,
+                        "error": str(e),
+                        "operation": "prompt_generation_error"
+                    })
+                    continue
 
     # Save all prompts to database
     logger.info("Saving generated prompts to database", extra={
