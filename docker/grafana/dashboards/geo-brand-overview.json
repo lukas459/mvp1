@@ -24,7 +24,7 @@
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {
@@ -78,7 +78,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "postgres"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -93,7 +93,7 @@
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {
@@ -173,7 +173,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "postgres"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -188,7 +188,7 @@
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {
@@ -241,7 +241,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "postgres"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -256,7 +256,7 @@
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {
@@ -314,7 +314,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "postgres"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -329,7 +329,7 @@
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {
@@ -387,7 +387,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "postgres"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -402,7 +402,7 @@
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {
@@ -498,7 +498,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "postgres"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -513,7 +513,7 @@
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "PCC52D03280B7034C"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {
@@ -609,7 +609,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "postgres"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -624,7 +624,7 @@
     {
       "datasource": {
         "type": "postgres",
-        "uid": "data-ai-pipelines"
+        "uid": "postgres-main"
       },
       "fieldConfig": {
         "defaults": {},
@@ -654,7 +654,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "data-ai-pipelines"
+            "uid": "postgres-main"
           },
           "editorMode": "code",
           "format": "table",
@@ -678,13 +678,10 @@
   "templating": {
     "list": [
       {
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
+        "current": {},
         "datasource": {
           "type": "postgres",
-          "uid": "data-ai-pipelines"
+          "uid": "postgres-main"
         },
         "definition": "SELECT DISTINCT b.name FROM recommendations r JOIN brand b ON b.id = r.product_brand_id ORDER BY b.name",
         "includeAll": false,
