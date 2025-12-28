@@ -73,6 +73,28 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pct_of_searches"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "search %"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
           }
         ]
       },
@@ -105,7 +127,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  b.name as product_brand,\n  COUNT(*) as recommendation_count,\n  AVG(rank::numeric) as avg_rank\nFROM recommendations r\nJOIN brand b ON b.id = r.product_brand_id\nGROUP BY b.name\nORDER BY recommendation_count DESC\nLIMIT 10;",
+          "rawSql": "WITH total_queries AS (\n  SELECT COUNT(DISTINCT query_id) as total FROM queries\n)\nSELECT \n  b.name as product_brand,\n  COUNT(*) as recommendation_count,\n  AVG(rank::numeric) as avg_rank,\n  ROUND(\n    (COUNT(DISTINCT r.query_id)::float / t.total * 100)::numeric, 1\n  ) as pct_of_searches\nFROM recommendations r\nJOIN brand b ON b.id = r.product_brand_id\nCROSS JOIN total_queries t\nGROUP BY b.name, t.total\nORDER BY recommendation_count DESC\nLIMIT 10;",
           "refId": "A"
         }
       ],
