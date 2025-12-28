@@ -530,6 +530,16 @@ class PostgreSQLBrandRepository(PostgreSQLBase, BrandRepository):
             logger.error(f"Failed to delete brand: {e}")
             raise
 
+    def get_all_brands(self) -> list[Brand]:
+        """Retrieve all brands from the database."""
+        select_query = sql.SQL("SELECT * FROM brand ORDER BY name")
+
+        conn = self._get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(select_query)
+            results = cursor.fetchall()
+            return [Brand(**dict(result)) for result in results]
+
 
 class PostgreSQLPromptRepository(PostgreSQLBase, PromptRepository):
     """PostgreSQL implementation for saving prompts."""
