@@ -1,16 +1,16 @@
 apiVersion: 1
 
 datasources:
-  - name: PostgreSQL
+  - name: postgres-main
     type: postgres
     uid: postgres-main
     access: proxy
     url: postgres:5432
-    database: ${POSTGRES_DB:-data_ai_pipelines}
-    user: ${POSTGRES_USER:-postgres}
+    user: postgres
     secureJsonData:
-      password: ${POSTGRES_PASSWORD:-postgres}
+      password: postgres
     jsonData:
+      database: data_ai_pipelines
       sslmode: disable
       maxOpenConns: 100
       maxIdleConns: 100
